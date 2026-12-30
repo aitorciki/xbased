@@ -488,6 +488,14 @@ here thanks to them.
   [#909](https://github.com/crazyriddler/xbased/pull/909),
   [#914](https://github.com/crazyriddler/xbased/pull/914) and
   [#941](https://github.com/crazyriddler/xbased/pull/941)).
+- **[Spook50](https://github.com/Spook50)**, who made the cutscenes of Halo:
+  Combat Evolved smooth at 60 frames a second and wrote its nine cheats, guided
+  by Crazy Nation's trainer of 2003 (issues
+  [#972](https://github.com/crazyriddler/xbased/issues/972) and
+  [#970](https://github.com/crazyriddler/xbased/issues/970)).
+- **[bhdeveloper1](https://github.com/bhdeveloper1)**, who made the patch that
+  takes X-Men Legends from 49 to 60 frames a second (issue
+  [#966](https://github.com/crazyriddler/xbased/issues/966)).
 - **[P1Login](https://github.com/P1Login)**, for testing on AMD hardware, for
   the logs and workarounds shared with other users, and for the help across
   many issues.
