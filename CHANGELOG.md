@@ -1,5 +1,118 @@
 # xbased changelog
 
+## 1.4.11 (2026-12)
+
+### Changes
+- The pause menu's box is as tall as its options, with no empty space under them.
+- Fitting a high render scale to the screen is much lighter work for the
+  graphics card. Burnout 3 at 8x on an Xbox Series X goes from 46 to 51 frames
+  a second.
+- Games open sooner on an Xbox Series X|S. Ninja Gaiden Black opened right after
+  xbased took 22 seconds to get its shaders ready and takes 11 now.
+- Games run faster on phones with the graphics driver Qualcomm puts in them. On an
+  Adreno 660 at 2x Hitman: Blood Money goes from 32 to 38 frames a second, Juiced
+  from 48 to 56 and Blinx from 22 to 25.
+- X-Men Legends has a patch that takes away its limit of 49 frames a second, for
+  60 on the American disc and 50 on the French and German one (#966).
+- Far Cry Instincts has a 60 FPS patch for its European discs too.
+- Halo: Combat Evolved has nine cheats in Mods & patches, for its European disc
+  and version 9 of the American one (#970).
+- Hidden games have three modes in Settings > Interface. Show keeps them in the
+  list, Partial only says how many there are, as until now, and Hidden doesn't
+  say that either. To show or hide them from Games you press L3 and R3 together,
+  since one alone was easy to click by accident (#957).
+- HRTF filtering is always on and no longer in the settings. The console's sound
+  chip does it itself and games are mixed counting on it. `debug.hrtf=0` in
+  `xbased.ini` still turns it off.
+- The menus are drawn another way on an Adreno 710, 720 or 722 with a Turnip
+  driver, where they flashed black now and then (#946).
+
+### Fixes
+- The graffiti in Tony Hawk's American Wasteland came out as rows of dashes
+  (#949).
+- On a Mac, games that nearly fill the console's memory could slow down for
+  good, close or freeze. Baldur's Gate: Dark Alliance did all three (#941).
+- On a Mac, SSX Tricky looked stuck after the EA logo, because the film it plays
+  there ran about ten times slower than it should (#962). Other games could lose
+  speed on a Mac the same way.
+- Tomb Raider: Legend moved in uneven little steps, with a jump now and then
+  while it read from the disc. Other games that load as you play could lose
+  their even pace for an instant the same way.
+- On phone screens at 120 Hz every game moved unevenly, with pictures that stayed
+  too long or too short on the screen. It's as even as at 60 Hz now.
+- On phones, and on variable refresh screens in a game's first seconds, a game
+  could lose its even pace several times a second.
+- Far Cry Instincts moved unevenly all the time. The same fault made other
+  games lose their even pace for an instant.
+- On AMD graphics under Windows a picture could go out late while the next one
+  was being drawn. It was worst in games at 50 pictures a second, such as the
+  European Serious Sam and Republic Commando.
+- Serious Sam's camera took an uneven step now and then while turning.
+- On some phones a file just saved could look cut short to xbased. A state then
+  didn't load, and changing a game's render scale in its menu could end in
+  xbased's own menu.
+- A state copied to a phone could fail to load over a file that was there. On
+  Android, Linux and Mac so did old states of a game opened from a network folder,
+  if the game is a folder or a CHD.
+- After a hitch or a loading screen some games moved unevenly or answered the
+  controller later until their next scene. Burnout 3, Ninja Gaiden Black, Forza
+  Motorsport, Tony Hawk's Pro Skater 3 and Sonic Heroes among them.
+- Halo 2 could close by itself while loading a level.
+- Far Cry Instincts' movies were shown unevenly. xbased made hundreds of
+  pictures a second of them, which also wasted a phone's battery.
+- Far Cry Instincts' 60 FPS patch is made for the American release but was
+  offered on the European ones too, where it wrote into other code and did
+  nothing.
+- The first time something new came on screen a phone could stop for a quarter
+  of a second, as Splinter Cell did when its night vision went on. It's a few
+  hundredths now, and PCs gain from it as well.
+- On an Xbox Series X|S a game's new shaders could stop it for over half a second
+  as a scene came on screen. It's about a tenth now, with fewer hitches after it.
+- On an Xbox Series X|S a new level or a loaded state could also stop the game
+  for up to 0.4 seconds while its code was made ready. It's a few hundredths now,
+  and the other systems take a third less over it or better.
+- On an Xbox Series X|S a picture stayed too long or too short on the screen
+  now and then. It was worst in Halo 2 and Far Cry Instincts, and with the frame
+  rate on Up to 60.
+- xbased's clock ran a little fast on Windows and on the Xbox, by another amount
+  each time it started.
+- A state brought from another device closed some games as it loaded, Ninja
+  Gaiden Black among them, if the game had never been started on this one.
+- On phones with the graphics driver Qualcomm puts in them, parts of a scene
+  could go missing or flash dark. In Tomb Raider: Legend it was the light on the
+  ground as Lara walked.
+- With that driver Star Wars: Republic Commando had a square of noise in the
+  picture's top left corner.
+- With that driver some lights and shadows left dark bands on the ground, in Conker:
+  Live & Reloaded and Halo 2 among others.
+- On many phones with an Adreno GPU lines stayed one pixel thin at any render scale.
+  The frames of Metal Gear Solid 2's codec and Steel Battalion's sight were hard to
+  see.
+- On those phones fewer things go missing for a moment when a new place comes up,
+  and a single new effect doesn't hold the picture up.
+- A game opened with a click kept the mouse pointer on the screen until the mouse
+  moved (#955).
+- Some games froze at random for a second or longer, Advent Rising and Tomb
+  Raider: Legend among them. Blinx 2's movies could stop for half a minute (#936).
+- Conker: Live & Reloaded's helmets and bare skin turned pure white after a while
+  and stayed so in every chapter until xbased was closed (#954, #650).
+- In Top Spin a match could go on inside a small square after a replay, with the
+  rest of the screen frozen.
+- Some games that draw for a 4:3 screen were stretched to 16:9 with the console at
+  480p and widescreen, such as Dynasty Warriors 5 (Shin Sangoku Musou 4),
+  Morrowind, JSRF and Crimson Skies (#959).
+- The cutscenes of Halo: Combat Evolved shook with the 60 FPS patch for version 9
+  of the American disc. What the camera followed jumped back and forth, and the
+  mouths and the chapter titles went too fast (#972).
+- On an AMD graphics card the scoreboard of NFL 2K3 had no names, score or clock.
+- On an Xbox Series X|S games that draw in thousands of small pieces ran slow when
+  a lot was on screen, such as Dynasty Warriors 3 in its battles (#752). The same
+  went for phones with Qualcomm's own graphics driver, and for every system with a
+  widescreen patch on (#384).
+- With the frame rate set to Up to 60 or Unlocked some games' movies ran too fast,
+  twice as fast in Splinter Cell: Double Agent (#971). A movie keeps the console's
+  pace now, whichever player the game has.
+
 ## 1.4.10 (2026-12)
 
 ### Changes

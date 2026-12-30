@@ -380,7 +380,10 @@ static HlePbResult gpl_build(Parts *t, const HleGplDesc *d, bool cache_only, boo
     const VkGraphicsPipelineCreateInfo *const ci[PART_N] = { &vi_ci, &pre_ci, &fs_ci, &out_ci };
     VkPipelineShaderStageCreateInfo *const stages[PART_N] = { NULL, pre_st, &fs_st, NULL };
     const unsigned which[PART_N] = { 0, 0, 1, 0 };
-    const uint64_t keys[PART_N] = { d->vi_key, d->pre_key, d->fs_key, d->out_key };
+    /* (the interpreters' stages have a layout of their own: parts of two layouts don't
+     * link, and the pixel stage with nothing in it is one text for theirs and a draw's) */
+    const uint64_t own = d->own ? 0x9E3779B97F4A7C15ull : 0;
+    const uint64_t keys[PART_N] = { d->vi_key, d->pre_key ^ own, d->fs_key ^ own, d->out_key };
     VkPipeline libs[PART_N] = { 0 };
     HlePbResult r = HLE_PB_OK;
     bool loose[PART_N] = { false };

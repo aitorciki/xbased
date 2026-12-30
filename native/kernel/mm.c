@@ -1140,6 +1140,10 @@ static uint64_t MmAllocateContiguousMemory(NcKernel *k, NcFrame *f, const uint32
     return contig_alloc(k, a[0], 0, 0, NC_PAGE, PAGE_READWRITE, caller_of(k, f), true);
 }
 
+/* A picture of D3D's own: on a tile's 16 KiB, 640x480 of 16 bits at least */
+#define TILE_ALIGN 0x4000u
+#define PICTURE_LEAST (640u * 480 * 2)
+
 /* MmAllocateContiguousMemoryEx(NumberOfBytes, LowestAcceptableAddress,
  *   HighestAcceptableAddress, Alignment, ProtectionType). The bounds are page
  * frames, as the kernel's: the lowest address's page rounded up, the highest
@@ -1152,6 +1156,9 @@ static uint64_t MmAllocateContiguousMemory(NcKernel *k, NcFrame *f, const uint32
  * a hang before the title screen). */
 static uint64_t MmAllocateContiguousMemoryEx(NcKernel *k, NcFrame *f, const uint32_t *a)
 {
+    if (a[3] == TILE_ALIGN && a[0] >= PICTURE_LEAST) {
+        nc_kernel_av_device(k, f, false);
+    }
     uint32_t hi = a[2] >= k->vm->ram_size - 1 ? 0 : (a[2] | (NC_PAGE - 1)) + 1;
     /* (the hidden memory only for a block the title takes anywhere: past
      * RAM's end and the hidden memory's too) */
@@ -1539,6 +1546,7 @@ static void gpu_instance_give_back(NcKernel *k, uint32_t pa, uint32_t len)
 static uint64_t MmClaimGpuInstanceMemory(NcKernel *k, NcFrame *f, const uint32_t *a)
 {
     const uint32_t pad = NC_GPU_PAD;
+    nc_kernel_av_device(k, f, true);
     if (a[1]) {
         nc_vm_wr32(k->vm, a[1], pad);
     }

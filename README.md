@@ -75,13 +75,13 @@ feel like a console. You don't need a BIOS, an MCPX ROM or a hard disk image.
 
 | Platform | File | |
 |---|---|---|
-| **Windows** 10/11 (x64) | `xbased-1.4.10-windows-x64.zip` | Unzip it into any folder and run `xbased.exe`. There's nothing to install, and everything stays in that folder. |
-| **Windows** 11 (ARM64), experimental | `xbased-1.4.10-windows-arm64.zip` | The same as on x64, for computers with an ARM processor. |
-| **Linux** (x86-64) | `xbased-1.4.10-x86_64.AppImage` | Make it executable with `chmod +x` and run it. It needs Ubuntu 22.04 or newer, or any distribution of the same age. |
-| **Linux** (ARM64), experimental | `xbased-1.4.10-aarch64.AppImage` | The same as on x86-64, for ARM computers. |
-| **Mac** (Apple Silicon), experimental | `xbased-1.4.10-macos-arm64.zip` | Unzip it and move `xbased.app` to Applications. It needs macOS 13 or newer, and the [Mac guide](docs/MAC.md) shows how to open it the first time. |
-| **Android** (ARM64), experimental | `xbased-1.4.10-android-arm64.apk` | Open it on the phone or tablet to install it. It needs Android 10 or newer, and the [Android guide](docs/ANDROID.md) has the steps. On Snapdragon phones the Turnip driver is highly recommended, since with Qualcomm's own many games draw wrong. |
-| **Xbox** Series X\|S (Developer Mode) | `xbased-1.4.10-xbox-x64.appx` | Install it from your PC through the console's Device Portal. The [Xbox guide](docs/XBOX.md) has the steps. |
+| **Windows** 10/11 (x64) | `xbased-1.4.11-windows-x64.zip` | Unzip it into any folder and run `xbased.exe`. There's nothing to install, and everything stays in that folder. |
+| **Windows** 11 (ARM64), experimental | `xbased-1.4.11-windows-arm64.zip` | The same as on x64, for computers with an ARM processor. |
+| **Linux** (x86-64) | `xbased-1.4.11-x86_64.AppImage` | Make it executable with `chmod +x` and run it. It needs Ubuntu 22.04 or newer, or any distribution of the same age. |
+| **Linux** (ARM64), experimental | `xbased-1.4.11-aarch64.AppImage` | The same as on x86-64, for ARM computers. |
+| **Mac** (Apple Silicon), experimental | `xbased-1.4.11-macos-arm64.zip` | Unzip it and move `xbased.app` to Applications. It needs macOS 13 or newer, and the [Mac guide](docs/MAC.md) shows how to open it the first time. |
+| **Android** (ARM64), experimental | `xbased-1.4.11-android-arm64.apk` | Open it on the phone or tablet to install it. It needs Android 10 or newer, and the [Android guide](docs/ANDROID.md) has the steps. On Snapdragon phones the Turnip driver is highly recommended, since with Qualcomm's own many games draw wrong. |
+| **Xbox** Series X\|S (Developer Mode) | `xbased-1.4.11-xbox-x64.appx` | Install it from your PC through the console's Device Portal. The [Xbox guide](docs/XBOX.md) has the steps. |
 
 You can get them all from **[Releases](https://github.com/crazyriddler/xbased/releases/latest)**.
 
@@ -484,8 +484,10 @@ here thanks to them.
   Mac and Linux ARM64 versions.
 - **[donwayo](https://github.com/donwayo)**, who made the original Xbox's
   controllers work on the Mac and found what slowed some games to a crawl there
-  (pull requests [#909](https://github.com/crazyriddler/xbased/pull/909) and
-  [#914](https://github.com/crazyriddler/xbased/pull/914)).
+  and what made them close or freeze (pull requests
+  [#909](https://github.com/crazyriddler/xbased/pull/909),
+  [#914](https://github.com/crazyriddler/xbased/pull/914) and
+  [#941](https://github.com/crazyriddler/xbased/pull/941)).
 - **[P1Login](https://github.com/P1Login)**, for testing on AMD hardware, for
   the logs and workarounds shared with other users, and for the help across
   many issues.
@@ -505,7 +507,7 @@ here thanks to them.
 
 ## Code signing policy
 
-The Windows versions up to 1.4.10 aren't signed. I've applied to get the next
+The Windows versions up to 1.4.11 aren't signed. I've applied to get the next
 ones signed. Free code signing provided by [SignPath.io](https://about.signpath.io),
 certificate by [SignPath Foundation](https://signpath.org).
 

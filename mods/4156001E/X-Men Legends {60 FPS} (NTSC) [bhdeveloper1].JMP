@@ -1,0 +1,10 @@
+#Jay's Magic Patcher (www.jayxbox.com)
+system=Xbox
+game-title=X-Men Legends
+region=NTSC
+version=4156001E {E228637F}
+author=bhdeveloper1
+notes=60 frames a second in place of the game's limit of 49
+#Frame limit, 49 to 60
+8B106A318D4C24085168546E3C00
+8B106A3C8D4C24085168546E3C00

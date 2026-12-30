@@ -49,11 +49,8 @@ void nc_dev_nv2a_display_vsync(uint64_t ns);
 /* The display's own refresh period (its mode's, ns; 0: unknown): the vblank
  * locks to the vsyncs seen only while they keep to it. */
 void nc_dev_nv2a_display_nominal(uint64_t period_ns);
-#ifdef XBASED_UWP
-/* The display's refresh period as its vsyncs have it (ns; 0: not yet: the
- * Xbox's vsync.c) */
+/* The display's refresh period as its vsyncs have it (ns; 0: not yet) */
 uint64_t nc_dev_nv2a_display_period(void);
-#else
 /* The display mode's refresh period (ns; 0: not known) */
 uint64_t nc_dev_nv2a_mode_period(void);
 /* The presenter gives the display a picture for each refresh, and the vsyncs
@@ -62,7 +59,6 @@ void nc_dev_nv2a_display_filled(bool on);
 /* The display refreshes as pictures come (G-Sync, FreeSync), as its vsyncs
  * had it when it was last not given one for each */
 bool nc_dev_nv2a_display_variable(void);
-#endif
 /* When the last vblank came (host monotonic ns), and one's period */
 uint64_t nc_dev_nv2a_last_vblank(void);
 uint64_t nc_dev_nv2a_vblank_period(void);
@@ -71,6 +67,8 @@ uint64_t nc_dev_nv2a_lock_near(uint64_t every);
 /* The frame rate lifted: the vblanks come by the game's flips, or by its
  * limit, not by that period */
 bool nc_dev_nv2a_uncapped(void);
+/* The limit's refreshes of the display (0: none, or no whole number of them) */
+unsigned nc_dev_nv2a_limit_refreshes(void);
 /* Where the title's movie player counts its reads of the vblanks' count
  * (kernel/fixups.c): while they go on, a movie plays by it and the vblanks
  * come by that period, the frame rate lifted or not. */
@@ -95,6 +93,8 @@ void nc_dev_nv2a_display_came(uint64_t ns);
 #ifdef __ANDROID__
 /* The compositor takes what there is so long after each vsync */
 void nc_dev_nv2a_display_takes(int64_t after_ns);
+/* (0: the system didn't say) */
+int64_t nc_dev_nv2a_display_look(void);
 #endif
 /* The panel's next vsync after `after` (host monotonic ns); 0 if not known. */
 uint64_t nc_dev_nv2a_next_vsync(uint64_t after);
@@ -140,7 +140,7 @@ void nc_port_end(void);
  * run allocated freed and every device's statics as before the first run
  * (the MMIO and interrupt registries too), so the next nc_core_boot's
  * device inits run as in a new process. The next run's options (core/
- * options.c: audio=, hrtf=, net=...) are applied after it. */
+ * options.c: audio=, net=...) are applied after it. */
 void nc_dev_stop(void);
 void nc_dev_end(void);
 /* each device's part of them (nc_dev_stop / nc_dev_end call these) */

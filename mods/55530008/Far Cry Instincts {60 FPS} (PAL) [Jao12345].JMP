@@ -1,0 +1,10 @@
+#Jay's Magic Patcher (www.jayxbox.com)
+system=Xbox
+game-title=Far Cry Instincts
+region=PAL
+version=55530008 (US-008)
+author=Jao12345
+notes=60 FPS, the American release's patch for the European ones it fits
+#A picture for each refresh in place of every second one
+C7462C2A000000C7463802000080
+C7462C2A000000C7463801000080

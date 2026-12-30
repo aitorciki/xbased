@@ -192,6 +192,25 @@ static void test_depth_range(void)
     g_hle_glsl_zinv = false;
 }
 
+/* a 24-bit buffer's step of a depth: a whole one stays, in the shader's own
+ * arithmetic too, and a draw that went upside down through the clip volume has
+ * the one of a draw at the same depth that didn't (NFL 2K3's scoreboard) */
+static void test_depth_steps(void)
+{
+    unsigned moved = 0;
+    for (uint32_t d = 0; d <= 0xFFFFFF; d++) {
+        const float z = (float)(d / 16777215.0);
+        const volatile float p = z * 16777215.0f;
+        moved += rintf(p) != (float)d || hle_d24_cut(z, 0.0) != z ||
+                 hle_d24_cut(z, 3.0) != (float)((d < 0xFFFFFC ? d + 3 : 0xFFFFFF) / 16777215.0);
+    }
+    HT_EQ_INT(moved, 0);
+    const float z = 1663363.25f / 16777215.0f;
+    const volatile float rest = 1.0f - z;
+    HT_CHECK(1.0f - rest != z);
+    HT_CHECK(hle_d24_cut(1.0f - rest, 0.0) == hle_d24_cut(z, 0.0));
+}
+
 /* a buffer too small fails instead of truncating */
 static void test_overflow(void)
 {
@@ -226,6 +245,7 @@ int main(void)
     HT_RUN(test_stops_at_final);
     HT_RUN(test_unwritten_fog);
     HT_RUN(test_depth_range);
+    HT_RUN(test_depth_steps);
     HT_RUN(test_overflow);
     HT_RUN(test_screen_place);
     HT_DONE();

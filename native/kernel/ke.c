@@ -18,6 +18,7 @@
 #include "native/core/waitline.h"
 #include "native/cpu/spin.h"
 #include "hw/xbox/hle/host.h"
+#include "hw/xbox/hle/pb/pbmode.h"
 
 #include <pthread.h>
 #include <time.h>
@@ -586,7 +587,16 @@ static NcThread *g_flip_hold_thread;
 /* ... and the holds that ended at their deadline, no flip come
  * (nc_ke_frame_holds_timed_out) */
 static volatile uint32_t g_frame_timeouts;
+/* A frame latency hold's longest is counted from when the frame it waits for
+ * is there to flip: with that one still being drawn (a shader made, a scene's
+ * first frame) it goes on, up to the longest of all. A 30 fps game's flip a
+ * vblank or two late outlasted 50 ms from the hold's beginning: the thread
+ * went on, one more frame was waiting for the display at every later hold,
+ * and the game answered the pad a frame later until its next scene. */
 #define FRAME_HOLD_MAX_NS 50000000ull
+#define FRAME_HOLD_LONGEST_NS 250000000ull
+#define FRAME_HOLD_LOOK_NS 2000000ull
+static uint64_t g_frame_hold_end;       /* ... the last one's (the kernel's time) */
 
 static uint64_t check_waits(NcKernel *k, int inc, bool timeouts)
 {
@@ -611,11 +621,16 @@ static uint64_t check_waits(NcKernel *k, int inc, bool timeouts)
             if (__atomic_load_n(&g_frame_flips, __ATOMIC_ACQUIRE) != t->wait.flip_seq) {
                 t->state = NC_T_READY;
             } else if (now >= t->wait.deadline_ns) {
-                t->state = NC_T_READY;
-                if (t != g_flip_hold_thread) {
+                if (t == g_flip_hold_thread) {
+                    t->state = NC_T_READY;
+                } else if (now < g_frame_hold_end && hle_pb_frame_coming(FRAME_HOLD_MAX_NS)) {
+                    t->wait.deadline_ns = now + FRAME_HOLD_LOOK_NS;
+                } else {
+                    t->state = NC_T_READY;
                     __atomic_add_fetch(&g_frame_timeouts, 1, __ATOMIC_RELEASE);
                 }
-            } else if (!earliest || t->wait.deadline_ns < earliest) {
+            }
+            if (t->state == NC_T_WAITING && (!earliest || t->wait.deadline_ns < earliest)) {
                 earliest = t->wait.deadline_ns;
             }
             if (t->state == NC_T_READY && t == g_flip_hold_thread) {
@@ -696,6 +711,7 @@ void nc_ke_frame_take(NcKernel *k)
     t->wait.hold = true;
     t->wait.flip_seq = seq;
     t->wait.deadline_ns = nc_ke_now_ns() + FRAME_HOLD_MAX_NS;
+    g_frame_hold_end = t->wait.deadline_ns + FRAME_HOLD_LONGEST_NS - FRAME_HOLD_MAX_NS;
     if (!k->wait_due_ns || t->wait.deadline_ns < k->wait_due_ns) {
         k->wait_due_ns = t->wait.deadline_ns;
         nc_kernel_clock_arm(k);
@@ -808,6 +824,16 @@ static struct {
     uint32_t logged_at[16];
 } g_spin;
 
+/* When the next timer or timeout ends, 0 if none does: with the IRQL raised
+ * they wait for it to drop (nc_intr_first). */
+static uint64_t next_end(NcKernel *k)
+{
+    if (*irql(k) >= 2) {
+        return 0;
+    }
+    return k->wait_due_ns && (!k->timer_due_ns || k->wait_due_ns < k->timer_due_ns) ? k->wait_due_ns : k->timer_due_ns;
+}
+
 /* A delay loop's passes (cpu/spin.h nc_spin_counter) take the console's
  * time: the host's thread sleeps, a millisecond at most and up to the next
  * interrupt or timer, and the counter moves on by the passes the console's
@@ -846,10 +872,7 @@ static bool delay_pass(NcKernel *k, NcFrame *f, uint32_t eip, const uint32_t gpr
     }
     const NcThread *cur = k->current;
     if (need > 50000 && cur && cur->state == NC_T_RUNNING && !k->in_isr && !k->redirected && nc_frame_if(f)) {
-        uint64_t due = k->timer_due_ns;
-        if (k->wait_due_ns && (!due || k->wait_due_ns < due)) {
-            due = k->wait_due_ns;
-        }
+        const uint64_t due = next_end(k);
         nc_irq_idle_wait(due ? nc_ke_host_ns(due) : 0, need < 1000000 ? need : 1000000);
         nc_ke_update_time(k);
     } else {
@@ -950,10 +973,7 @@ void nc_ke_spin(NcKernel *k, NcFrame *f, uint32_t eip)
                 nc_log("xbased-native", "kernel: the spin-wait at %08x (reading %08x) waits for interrupts", eip,
                        n ? ea[0] : 0);
             }
-            uint64_t due = k->timer_due_ns;
-            if (k->wait_due_ns && (!due || k->wait_due_ns < due)) {
-                due = k->wait_due_ns;
-            }
+            uint64_t due = next_end(k);
             if (slice && (!due || slice < due)) {
                 due = slice;
             }
@@ -1924,8 +1944,11 @@ static uint64_t KfLowerIrql(NcKernel *k, NcFrame *f, const uint32_t *a)
     const uint8_t now = (uint8_t)a[0];
     irql_trace(k, 2, *irql(k), now);
     *irql(k) = now;
-    if (now < 2 && nc_dpc_pending()) {
-        k->resched = true; /* DPCs queued while the IRQL was raised run now */
+    if (now < 2) {
+        if (nc_dpc_waiting()) {
+            k->resched = true; /* DPCs queued, timers run out while the IRQL was raised: now */
+        }
+        nc_dpc_sync(k);        /* (a state may have been saved with something waiting) */
     }
     return 0;
 }
@@ -2183,6 +2206,7 @@ void nc_ke_end(void)
     g_frame_flip_ns = 0;
     g_flip_hold_thread = NULL;
     g_frame_timeouts = 0;
+    g_frame_hold_end = 0;
     memset(&g_poll, 0, sizeof(g_poll));
     memset(&g_spin, 0, sizeof(g_spin));
     memset(g_odd, 0, sizeof(g_odd));

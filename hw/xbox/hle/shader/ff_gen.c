@@ -29,7 +29,7 @@ static __attribute__((format(printf, 2, 3))) void put(Buf *b, const char *fmt, .
     b->len += (size_t)n;
 }
 
-bool g_hle_push_ssbo;                   /* ff.h */
+HlePushIn g_hle_push_in;                /* ff.h */
 bool g_hle_glsl_zw;                     /* ff.h */
 bool g_hle_glsl_zclamp;                 /* ff.h */
 bool g_hle_glsl_zinv;                   /* ff.h */
@@ -37,6 +37,8 @@ bool g_hle_glsl_fixed;                  /* ff.h */
 bool g_hle_glsl_lodb;                   /* ff.h */
 bool g_hle_glsl_fognan;                 /* ff.h */
 bool g_hle_glsl_mulz_min;               /* ff.h */
+bool g_hle_glsl_regs;                   /* ff.h */
+bool g_hle_glsl_allin;                  /* ff.h */
 
 const char *hle_mulz_glsl(void)
 {

@@ -70,6 +70,9 @@ typedef struct HleVkSurf {
     /* asynchronous pipeline builds (vk/draw.c target_note): the last swap a
      * draw targeted it and the one before (swap count + 1, 0: never) */
     uint64_t drawn_cur, drawn_prev;
+    /* a depth buffer written since its last whole clear by what a driver may
+     * not have in its low-resolution depth (HLE_QUIRK_LRZ_OLD) */
+    bool lrz_old;
 } HleVkSurf;
 
 /* A pass or copy may write s: its wgen changes (zread.c converts again). */

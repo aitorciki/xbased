@@ -20,8 +20,11 @@
 /* The config, words of a UBO both stages read (binding 0 of a set of its own,
  * after the draws' layout's: uvec4 u[HLE_UBER_WORDS / 4]): the vertex key's,
  * the pixel key's, the program's steps. */
-#define HLE_UBER_STEP_WORDS 12
-#define HLE_UBER_STEPS_AT   64
+#define HLE_UBER_PIXEL_AT   8       /* the pixel key's words, and its combiners' */
+#define HLE_UBER_COMB_AT    24
+#define HLE_UBER_COMB_WORDS 40
+#define HLE_UBER_STEP_WORDS 8
+#define HLE_UBER_STEPS_AT   (HLE_UBER_COMB_AT + 9 * HLE_UBER_COMB_WORDS + 8)
 /* the vertex attributes by location, for a vertex stage that reads the arrays
  * itself (pull, below): vk/draw.c uber_layout's words, 0 none */
 #define HLE_UBER_LAYOUT_AT  (HLE_UBER_STEPS_AT + HLE_VSH_MAX_SLOTS * HLE_UBER_STEP_WORDS)
@@ -79,14 +82,27 @@ enum { HLE_UBER_Z, HLE_UBER_ZCUT, HLE_UBER_WBUF, HLE_UBER_DEPTHS };
  * reading gl_PointCoord (point lists alone); a 2D draw's at a resolution scale, all
  * of it at the pixel's four places (ff.h HLE_2D_GLSL): in the other forms' text it
  * took half as many registers again of a 3D draw's on AMD */
-enum { HLE_UBER_FULL = 1, HLE_UBER_PSPRITE = 2, HLE_UBER_2D = 4, HLE_UBER_FORMS = 6 };
+enum { HLE_UBER_FULL = 1, HLE_UBER_PSPRITE = 2, HLE_UBER_2D = 4, HLE_UBER_FORMS = 6,
+       HLE_UBER_NONE = 8 };     /* (no text of theirs, hle_uber_ps_drops) */
 size_t hle_uber_fs_glsl(char *buf, size_t cap, unsigned set, unsigned depth, unsigned form);
+/* (g_hle_glsl_allin) Either stage with next to nothing in it, for a pipeline that
+ * compiles the other by itself: a vertex stage giving what vs, hle_uber_vs_glsl's
+ * text, gives; a pixel stage reading what every form's text does. Their length, 0 if
+ * it did not fit. */
+size_t hle_uber_vs_empty(char *buf, size_t cap, const char *vs);
+size_t hle_uber_fs_empty(char *buf, size_t cap);
+/* where the texts read all of it (point quads: their coordinate too, vk/draw.c) */
+#define HLE_UBER_ALLIN_AT "    if (vDiffuse.x + "
 unsigned hle_uber_fs_depth(const HlePshKey *k);
 /* The pixel stage's full form: shadow buffers, bump-env and dot-product stages,
  * signed channels (the key has one); without them it builds in half the
  * driver's time, first */
 bool hle_uber_fs_full(const HlePshKey *k);
 unsigned hle_uber_fs_form(const HlePshKey *k);
+/* A draw of key k may drop pixels: an alpha test, a stage's alpha kill or colour
+ * key, a clip plane. One that drops none, writes no colour and leaves its depth to
+ * the rasterizer (a shadow volume, a depth pass) needs no pixel stage: an empty one */
+bool hle_uber_ps_drops(const HlePshKey *k);
 
 /* The program's steps as the vertex stage reads them, from word HLE_UBER_STEPS_AT:
  * how many (0: a slot that does not parse, or no final one) */

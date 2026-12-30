@@ -91,8 +91,13 @@ void nc_hle_hook(NcKernel *k, NcFrame *f);
 void nc_hle_after_sysop(NcKernel *k);
 
 /* Guest-write tracking (dirty.c), from any thread's SIGSEGV/SIGBUS: a write
- * to a page protected for tracking. Returns false if it isn't one. */
-bool nc_hle_dirty_fault(const siginfo_t *info, void *ucontext);
+ * to a page protected for tracking, or an access to one closed. Not one;
+ * served, the access runs again; or its wait left for an interrupt (w:
+ * hw/xbox/hle/mem/barrier.h HleGuestWait), which the guest is to take before
+ * the access runs again. */
+enum { NC_DIRTY_NOT, NC_DIRTY_SERVED, NC_DIRTY_LEFT };
+struct HleGuestWait;
+int nc_hle_dirty_fault(const siginfo_t *info, void *ucontext, const struct HleGuestWait *w);
 #ifdef NC_VM_GROUPS
 /* A guest store the host made into [pa, pa + len) on a tracked page (vm.c's
  * large host pages): counted as the guest's own would be. */

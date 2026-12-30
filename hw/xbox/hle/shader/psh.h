@@ -53,7 +53,8 @@ typedef struct HlePshKey {
     uint32_t compare;                   /* PSCompareMode */
     uint32_t ckey[4];                   /* the stages' colour keys (A8R8G8B8), where one is on
                                            (HLE_PSH_CKEY): its alpha 0 where the texture's
-                                           format has none */
+                                           format has none; or the border's colour
+                                           (HLE_PSH_BORDER) */
     uint8_t alpha_test;                 /* ALPHATESTENABLE */
     uint8_t alpha_func;                 /* D3DCMP_* - 0x200 (0..7) */
     uint8_t flat;
@@ -88,7 +89,8 @@ typedef struct HlePshKey {
                                            HLE_PSH_RECT4: each stage by its word of
                                            pc.scr (vertex programs); HLE_PSH_ZCUT:
                                            the depth cut to a D24 buffer's
-                                           steps; bit 7 free */
+                                           steps; HLE_PSH_CONV: a stage reads
+                                           through a convolution filter */
     uint8_t wbuf;                       /* W-buffering: depth = vW (HLE_WBUF_*_GLSL) */
     uint8_t fbfetch;                    /* stages (bits 0-3) whose texture is the colour
                                            target drawn into: its pixel, read as the
@@ -167,6 +169,14 @@ typedef struct HlePshKey {
  * cube under PROJECT2D. */
 #define HLE_PSH_TKIND(k, s) (((k)->compare >> (16 + (s))) & 1u)
 #define HLE_PSH_TKIND_BIT(s) (1u << (16 + (s)))
+/* HlePshKey.compare bits 25-28: the stage's border has a colour the device's
+ * samplers can't give (vk/vkdev.h HleCaps.border_two), in ckey (no such stage
+ * has a colour key). It is read through two samplers alike but for the border,
+ * one black and transparent, one white and opaque HLE_PSH_WHITE_AT places on
+ * in the set: what the second read has more is the border's part of the read. */
+#define HLE_PSH_BORDER(k) (((k)->compare >> 25) & 0xFu)
+#define HLE_PSH_BORDER_BIT(s) (1u << (25 + (s)))
+#define HLE_PSH_WHITE_AT 256u
 /* HlePshKey.compare bits 20-24: SET_CONTROL0's colour-space conversion on
  * (bit 24): the stages work in YCbCr, the output turned to RGB (HLE_YUV_GLSL);
  * bits 20-23, the stages whose texture is YUY2 or UYVY, held as RGB (pbres.c
@@ -197,6 +207,12 @@ typedef struct HlePshKey {
 #define HLE_PSH_ZCUT 0x40u              /* HlePshKey.vol: a D24 buffer held as a float image
                                            (no D24S8, vk/draw.c): the depth stored cut to its
                                            2^24 - 1 steps, as the integer buffer converts it */
+#define HLE_PSH_CONV 0x80u              /* HlePshKey.vol: a stage's texture word asks for a
+                                           convolution filter (ff.h HLE_TEX_CONV): the only
+                                           shaders with its code, seven reads a stage. In
+                                           every shader, never run, it was a third of the
+                                           GPU's time over Advent Rising's opening movie
+                                           with Qualcomm's own driver */
 
 /* Key from the render-state array (rs[0..56] = the pixel-shader block). */
 void hle_psh_key(const uint32_t *rs, HlePshKey *k);

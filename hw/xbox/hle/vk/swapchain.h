@@ -70,7 +70,26 @@ bool hle_present_done(uint64_t picture, uint64_t timeout_ns);
 void hle_present_at(uint64_t ns);
 void hle_present_held(uint64_t now);
 uint64_t hle_present_held_next(void);
+#ifdef XBASED_UWP
+/* Those that wait, so much later */
+void hle_present_held_later(uint64_t ns);
+#endif
 uint64_t hle_present_sent(void);
+#ifdef __ANDROID__
+/* Android, where the system has it (false: it doesn't): the presents told of
+ * from now on, and each with the instant before which it isn't to go on
+ * (hle_present_for, for the next one; 0: as soon as it can). Then
+ * hle_present_told gives those that went on since, one a call, in their
+ * order: when, and for how long the GPU had been done with it as the
+ * compositor took it (under 0: it wasn't yet). */
+typedef struct HlePresentTold {
+    uint64_t id, on;
+    int64_t spare;
+} HlePresentTold;
+bool hle_present_tell(bool on);
+void hle_present_for(uint64_t ns);
+bool hle_present_told(HlePresentTold *t);
+#endif
 /* The presents handed over so far, and one of the last 16 by its number, from
  * 0: when the driver's call for it ended (CLOCK_MONOTONIC ns) and how long
  * it took. */

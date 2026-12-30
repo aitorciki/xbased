@@ -15,6 +15,37 @@ static void test_pageuse(void)
     hle_pageuse_fini(&p);
 }
 
+/* Parts of pages: a range's value is the bytes' it shares, a part marked
+ * again keeps the greater value, one the GPU is done with makes room. */
+static void test_partuse(void)
+{
+    static HlePartUse p;
+    HT_CHECK(hle_partuse_mark(&p, 0x41F80, 0x80, 7, 0));    /* a 16 x 2 target in the middle of a page */
+    HT_CHECK(hle_partuse_get(&p, 0x41E88, 4) == 0);         /* the title's data on the same page */
+    HT_CHECK(hle_partuse_get(&p, 0x41F7C, 4) == 0);
+    HT_CHECK(hle_partuse_get(&p, 0x41F7D, 4) == 7);
+    HT_CHECK(hle_partuse_get(&p, 0x41FFF, 1) == 7);
+    HT_CHECK(hle_partuse_get(&p, 0x42000, 4) == 0);
+    HT_CHECK(hle_partuse_get(&p, 0x41000, 0x1000) == 7);    /* the page whole */
+    HT_CHECK(hle_partuse_mark(&p, 0x41F00, 0x80, 9, 0));    /* another beside it */
+    HT_CHECK(hle_partuse_get(&p, 0x41F40, 0x80) == 9);
+    HT_EQ_U32(p.n, 2);
+    HT_CHECK(hle_partuse_mark(&p, 0x41F80, 0x80, 12, 0));   /* the same again: one entry, the later value */
+    HT_CHECK(hle_partuse_mark(&p, 0x41F80, 0x80, 10, 0));
+    HT_EQ_U32(p.n, 2);
+    HT_CHECK(hle_partuse_get(&p, 0x41F80, 4) == 12);
+    HT_CHECK(hle_partuse_get(&p, 0x41F80, 0) == 0);
+    for (unsigned i = p.n; i < HLE_PARTS; i++) {
+        HT_CHECK(hle_partuse_mark(&p, 0x100000 + i * 0x100, 0x10, 20 + i, 0));
+    }
+    HT_CHECK(!hle_partuse_mark(&p, 0x200000, 0x10, 500, 5));    /* full, none of them done */
+    HT_CHECK(hle_partuse_get(&p, 0x200000, 0x10) == 0);
+    HT_CHECK(hle_partuse_mark(&p, 0x200000, 0x10, 500, 9));     /* 9 is: its place taken */
+    HT_CHECK(hle_partuse_get(&p, 0x200000, 0x10) == 500);
+    HT_CHECK(hle_partuse_get(&p, 0x41F00, 0x80) == 0);
+    HT_CHECK(hle_partuse_get(&p, 0x41F80, 4) == 12);
+}
+
 /* A range's count moves when any page of it is freed, and only then. */
 static void test_pagefree(void)
 {
@@ -62,6 +93,7 @@ static void test_overlap(void)
 int main(void)
 {
     HT_RUN(test_pageuse);
+    HT_RUN(test_partuse);
     HT_RUN(test_pagefree);
     HT_RUN(test_overlap);
     HT_DONE();

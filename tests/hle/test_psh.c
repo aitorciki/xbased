@@ -630,6 +630,55 @@ static void test_tex_used(void)
     HT_EQ_INT(hle_psh_tex_used(&k), 15);
 }
 
+/* A border the device's samplers have no colour for (HLE_PSH_BORDER): the
+ * stage's read twice, the second through the white border's sampler, and the
+ * colour in for the border's part; the other stages', once */
+static void test_border(void)
+{
+    uint32_t rs[REGS] = { 0 };
+    rs[HLE_PS_RGB_IN] = IN4(R_T0, R_T1, R_ZERO, R_ZERO);
+    rs[HLE_PS_RGB_OUT] = R_R0 << 4;
+    rs[HLE_PS_COUNT] = 1;
+    rs[HLE_PS_TEXMODES] = 1 | 1 << 5;                   /* t0, t1 PROJECT2D */
+    HlePshKey k;
+    unsigned un = 0;
+    hle_psh_key(rs, &k);
+    HT_CHECK(hle_psh_glsl(&k, buf, sizeof(buf), &un) > 0);
+    HT_CHECK(!strstr(buf, "gWhite"));                       /* (no such stage: the text as it was) */
+    k.compare |= HLE_PSH_BORDER_BIT(1);
+    k.ckey[1] = 0x46000000u;
+    HT_CHECK(hle_psh_glsl(&k, buf, sizeof(buf), &un) > 0);
+    dump("psh_border");
+    HT_CHECK(strstr(buf, "uint gWhite = 0u;\n"));
+    HT_CHECK(strstr(buf, "si = (pc.tex[s] >> 16) & 0x0FFFu | gWhite;\n"));
+    HT_CHECK(strstr(buf, "  vec4 t1 = samp(1u, nvproj(vTex1S).xy);\n"
+                         "  vec4 tw1;\n"
+                         "  gWhite = 256u;\n"
+                         "  {\n"
+                         "  vec4 t1 = samp(1u, nvproj(vTex1S).xy);\n"
+                         "  tw1 = t1;\n"
+                         "  }\n"
+                         "  gWhite = 0u;\n"
+                         "  t1 += (tw1 - t1) * col(0x46000000u);\n") ||
+             strstr(buf, "  vec4 t1 = samp(1u, nvproj(vTex1).xy);\n"
+                         "  vec4 tw1;\n"));
+    HT_CHECK(!strstr(buf, "tw0"));
+    /* in a 2D draw of two such reads each border's kept apart */
+    k.two_d = 1;
+    HT_CHECK(hle_psh_glsl(&k, buf, sizeof(buf), &un) > 0);
+    dump("psh_border_2d");
+    HT_CHECK(strstr(buf, "gS[c] = read2d(s, i);"));
+    /* a dependent read, a bump-mapped one and a volume's */
+    k.two_d = 0;
+    k.tex_modes = 1 | HLE_PST_DPNDNT_AR << 5 | HLE_PST_BUMPENVMAP << 10 | HLE_PST_PROJECT3D << 15;
+    k.compare |= HLE_PSH_BORDER_BIT(2) | HLE_PSH_BORDER_BIT(3);
+    k.ckey[2] = 0x00FFFFFFu;
+    k.ckey[3] = 0x80808080u;
+    HT_CHECK(hle_psh_glsl(&k, buf, sizeof(buf), &un) > 0);
+    dump("psh_border_modes");
+    HT_CHECK(strstr(buf, "t2 += (tw2 - t2) * col(0x00ffffffu);\n") && strstr(buf, "t3 += (tw3 - t3) * col(0x80808080u);\n"));
+}
+
 static void test_overflow(void)
 {
     uint32_t rs[REGS] = { 0 };
@@ -655,6 +704,7 @@ int main(void)
     HT_RUN(test_two_d);
     HT_RUN(test_2d_mix);
     HT_RUN(test_tex_used);
+    HT_RUN(test_border);
     HT_RUN(test_overflow);
     HT_DONE();
 }

@@ -53,6 +53,10 @@ bool hle_pbd_flip_due(void);
  * (buffer 0: YUY2 / UYVY at BASE + OFFSET, SIZE_IN onto POINT_OUT /
  * SIZE_OUT) goes over each presented frame, or none when stopped. */
 void hle_pbd_overlay(bool show);
+/* Decode thread, at a vblank: the overlay is scanned out with the frame on
+ * screen, so a title that plays a movie through it without flipping gets a
+ * frame with its new picture. */
+void hle_pbd_overlay_frame(void);
 /* Before a run: its movies looked for, their frames marked for the presenter
  * (HleCmdSwap.movie, vk/swapchain.h hle_present_frame_movie). */
 void hle_pbd_movies(bool on);

@@ -16,14 +16,17 @@
  * must be equal. The x87 groups run under a random control word's precision
  * and rounding.
  *
- *   a64diff [-v] [-f] [-w] [-k] [-n cases] [-s seed] [-c one case] [group...]
+ *   a64diff [-v] [-f] [-w] [-k] [-r] [-n cases] [-s seed] [-c one case] [group...]
  *           -f: a small translation buffer, flushed all the time
- *           -w: every block checked (cpu.h grp_win), the data and stack
+ *           -w: every block checked (cpu.h grp_own), the data and stack
  *               areas' pages reached through a second view of them (three
  *               of four pages; the fourth as it is); not on Windows, whose
  *               pages are the guest's size
  *           -k: every block looks at its own code (cpu.h code_page), and a
  *               case's code replaces the last one's with no word of it
+ *           -r: the translator's accesses to the data and stack areas left
+ *               once for an interrupt, their instruction run again
+ *               from the start (cpu.h nc_cpu_fault_restarts)
  *           XBASED_MEMBASE=high: the guest's addresses above a base of
  *               their own, as the app's where the low 4 GiB aren't free
  *               (always on macOS)
@@ -39,6 +42,7 @@
 #include "native/cpu/cpu_common.h"
 #include "native/cpu/interp/interp.h"
 #include "native/core/fault_a64.h"
+#include "native/core/vm.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -797,10 +801,72 @@ static void disasm(const Code &code);
 static NcFrame g_fault_frame;
 static bool g_faulted;
 
+/* -r: the data and stack areas are closed while translated code runs. An
+ * access is first left as the core leaves one whose wait an interrupt cuts
+ * short (core.c nc_core_fault): the frame taken at its instruction, an
+ * interrupt, the instruction again from its start. Then its page opens, till
+ * the next one left closes them all again. */
+static bool g_restart, g_closed;
+static unsigned long g_restarts;
+static uint32_t g_left_eip;             /* the instruction, and its accesses left already */
+static std::vector<uintptr_t> g_left;
+static uintptr_t g_open_at;             /* the last page opened, how often in a row */
+static unsigned g_open_again;
+
+/* the areas closed; the first two, with -w their second views too */
+static const uint32_t k_areas[] = {DATA, STACK, DATA + VIEW, STACK + VIEW};
+static unsigned g_areas = 2;
+
+static void close_areas(bool on)
+{
+    for (unsigned i = 0; i < g_areas; i++) {
+        mprotect(HOST(k_areas[i]), AREA, on ? PROT_NONE : PROT_READ | PROT_WRITE);
+    }
+}
+
+static bool on_closed(uintptr_t at, void *ucv)
+{
+    const uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE);
+    uint32_t eip;
+    if (nc_cpu_fault_restarts(g_test_cpu, ucv, &eip)) {
+        if (eip != g_left_eip) {
+            g_left_eip = eip;
+            g_left.clear();
+        }
+        if (std::find(g_left.begin(), g_left.end(), at) == g_left.end()) {
+            g_left.push_back(at);
+            if (nc_cpu_fault_frame(g_test_cpu, ucv)) {
+                g_restarts++;
+                g_open_at = 0;
+                close_areas(true);
+                nc_cpu_request_interrupt(g_test_cpu);
+                nc_cpu_fault_resume(g_test_cpu, ucv);
+                return true;
+            }
+        }
+    }
+    /* (an access over two pages may name only the first) */
+    g_open_again = at / page == g_open_at ? g_open_again + 1 : 0;
+    g_open_at = at / page;
+    if (g_open_again > 2) {
+        close_areas(false);
+        return g_open_again < 8;
+    }
+    return !mprotect((void *)(at & ~(page - 1)), page, PROT_READ | PROT_WRITE);
+}
+
 /* a crash in the translated code: where, for the report; a guest page
  * fault in the hole: its frame kept, the guest on at the HLT */
 static void on_crash(int sig, siginfo_t *si, void *ucv)
 {
+    if (g_closed && (sig == SIGSEGV || sig == SIGBUS)) {
+        for (unsigned i = 0; i < g_areas; i++) {
+            if ((uintptr_t)si->si_addr - (uintptr_t)HOST(k_areas[i]) < AREA &&
+                on_closed((uintptr_t)si->si_addr, ucv)) {
+                return;
+            }
+        }
+    }
     /* (Darwin: SIGBUS for a page's protection) */
     if ((sig == SIGSEGV || sig == SIGBUS) && (uintptr_t)si->si_addr - (uintptr_t)HOST(HOLE) < 0x1000 + 16) {
         NcFrame *f = nc_cpu_fault_frame(g_test_cpu, ucv);
@@ -852,6 +918,17 @@ static bool sysop(void *opaque, NcFrame *f, enum NcSysOp op, unsigned size)
     (void)size;
     if (g_bench_sysops) {
         nc_frame_set_eip(f, nc_frame_eip(f) + size);
+        return true;
+    }
+    if (g_restart && op == NC_SYSOP_INTERRUPT) {
+        /* on where it was, after what host code may do to the registers */
+        nc_frame_clear_interrupt(f);
+        __asm__ volatile("movi v0.16b, #255\n movi v1.16b, #255\n movi v2.16b, #255\n movi v3.16b, #255\n"
+                         "movi v4.16b, #255\n movi v5.16b, #255\n movi v6.16b, #255\n movi v7.16b, #255\n"
+                         "movi v16.16b, #255\n movi v17.16b, #255\n movi v18.16b, #255\n movi v19.16b, #255\n"
+                         "movi v20.16b, #255\n movi v21.16b, #255\n movi v22.16b, #255\n movi v23.16b, #255\n"
+                         : : : "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v16", "v17", "v18", "v19", "v20",
+                         "v21", "v22", "v23");
         return true;
     }
     if (op != NC_SYSOP_INTERRUPT) {
@@ -1155,8 +1232,11 @@ int main(int argc, char **argv)
             g_verbose = true;
         } else if (!strcmp(argv[i], "-w")) {
             view = true;
+            g_areas = 4;
         } else if (!strcmp(argv[i], "-k")) {
             check = true;
+        } else if (!strcmp(argv[i], "-r")) {
+            g_restart = true;
         } else if (!strcmp(argv[i], "-n") && i + 1 < argc) {
             cases = (unsigned)atoi(argv[++i]);
         } else if (!strcmp(argv[i], "-p") && i + 1 < argc) {
@@ -1219,7 +1299,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "a64diff: no hole at %08x\n", HOLE);
         return 255;
     }
-    static std::vector<uint32_t> win;
+    static std::vector<uint64_t> own;
 #ifndef _WIN32
     for (uint32_t base : {DATA, STACK}) {
         if (!view) {
@@ -1245,9 +1325,10 @@ int main(int argc, char **argv)
             }
         }
         close(fd);
-        win.resize(1u << 20);
+        /* (one page in four without one, one with one for loads alone) */
+        own.resize(1u << 20);
         for (uint32_t p = base / 0x1000; p < (base + AREA) / 0x1000; p++) {
-            win[p] = (p & 3) != 3 ? p * 0x1000 + VIEW : 0;
+            own[p] = (p & 3) == 3 ? 0 : (p + VIEW / 0x1000) | ((p & 3) == 2 ? 0 : 1ull << NC_OWN_STORE);
         }
     }
 #endif
@@ -1269,7 +1350,7 @@ int main(int argc, char **argv)
     cfg.sysop = sysop;
     cfg.membase = g_mb;
     if (view) {
-        cfg.grp_win = win.data();
+        cfg.grp_own = own.data();
         cfg.grp_check_all = true;
     }
     if (check) {
@@ -1379,7 +1460,16 @@ int main(int argc, char **argv)
         g_faulted = false;
         NcCpuContext ctx;
         nc_frame_save(&f0, &ctx);
+        if (g_restart) {
+            g_left_eip = 0;
+            close_areas(true);
+            g_closed = true;
+        }
         nc_cpu_run(cpu, &ctx);
+        if (g_restart) {
+            g_closed = false;
+            close_areas(false);
+        }
         NcFrame fa = *nc_cpu_frame(cpu);
         if (fault_case) {
             if (!g_faulted) {
@@ -1425,5 +1515,8 @@ int main(int argc, char **argv)
         }
     }
     printf("a64diff: %u cases, %u failed\n", done, failed);
+    if (g_restart) {
+        printf("a64diff: %lu accesses left once and run again\n", g_restarts);
+    }
     return failed > 255 ? 255 : (int)failed;
 }

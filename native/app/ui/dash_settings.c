@@ -974,7 +974,6 @@ void scr_settings(void)
         const char *an[] = {T(S_STEREO), T(S_SURROUND51)};
         opt_choice(&l, S_AUDIO_OUTPUT, "audio", av, an, 2, "stereo");
         opt_int(&l, S_VOLUME, "volume", 0, 200, 5, 100, "%");
-        opt_bool(&l, S_HRTF, "hrtf", true, false);
 #if !defined(XBASED_UWP) && !defined(__ANDROID__)   /* (Android: a game behind another app waits) */
         opt_bool(&l, S_MUTE_BG, "mutebg", true, false);
 #endif
@@ -1137,7 +1136,7 @@ void scr_settings(void)
          * menu's alike (#587) */
         opt_bool(&l, S_QUIT_CONFIRM, "ui.quitask", true, false);
         opt_bool(&l, S_CHECK_UPDATES, "update.check", true, false);
-        opt_bool(&l, S_SHOW_HIDDEN, "ui.showhidden", false, false);
+        opt_hidden(&l);
         opt_bool(&l, S_CLOCK_12H, "ui.clock12", false, false);
         opt_bool(&l, S_FAV_FIRST, "ui.favfirst", true, false);
         opt_bool(&l, S_LAST_FIRST, "ui.lastfirst", true, false);
@@ -1599,7 +1598,6 @@ void scr_game_settings(void)
         const char *an[] = {T(S_STEREO), T(S_SURROUND51)};
         opt_choice(&l, S_AUDIO_OUTPUT, "audio", av, an, 2, "stereo");
         opt_int(&l, S_VOLUME, "volume", 0, 200, 5, 100, "%");
-        opt_bool(&l, S_HRTF, "hrtf", true, false);
 #if !defined(XBASED_UWP) && !defined(__ANDROID__)
         opt_bool(&l, S_MUTE_BG, "mutebg", true, false);
 #endif

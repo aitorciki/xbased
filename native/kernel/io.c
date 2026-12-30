@@ -5094,6 +5094,29 @@ static void file_drop(NcFile *nf)
     }
 }
 
+/* (a state loaded) the folders its drives' links name on the hard disk: the
+ * title made its own (T: and U:, in TDATA and UDATA) as it started, and on a
+ * hard disk where it never did, a state brought from another device, they
+ * were missing. Ninja Gaiden Black asks for the free space of its T: and
+ * divides by what it gets: by 0 where the drive has no folder. */
+static void link_folders(void)
+{
+    for (int i = 0; i < MAX_LINKS; i++) {
+        const char *rel;
+        char path[512], host[512];
+        if (!g_links[i].name[0] || !canon(g_links[i].target, path, sizeof(path)) || device_of(path, &rel) != 1) {
+            continue;
+        }
+        /* (the first of its folders missing, each time) */
+        while (host_path(1, rel, host, sizeof(host)) != 1) {
+            if (nc_fs_mkdir(host) != 0) {
+                break;
+            }
+            nc_log("xbased-native-state", "%s: its folder made (%s)", g_links[i].name, host);
+        }
+    }
+}
+
 bool nc_file_state_load(NcRd *r, unsigned v)
 {
     NcFileState st = {0};
@@ -5220,6 +5243,9 @@ bool nc_file_state_load(NcRd *r, unsigned v)
             nc_log("xbased-native-state", "file %u: %s%s%s%s at %llu", i, nf->path, nf->host[0] ? " (" : "",
                    nf->host, nf->host[0] ? ")" : "", (unsigned long long)nf->pos);
         }
+    }
+    if (ok && !r->fail) {
+        link_folders();
     }
     return ok && !r->fail;
 }

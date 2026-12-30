@@ -1033,6 +1033,27 @@ static void test_state(void)
     printf("%s a state's file outside the hard disk folder is refused\n", g_fail == before ? "PASS" : "FAIL");
 }
 
+#ifndef CACHE_DRIVE
+/* A state loaded where its game never ran: the folders of its own drives */
+static void test_state_folders(void)
+{
+    const int before = g_fail;
+    CHECK(link_make("\\??\\Q:", P1 "\\TDATA\\5443000d") == ST_OK);
+    CHECK(link_make("\\??\\P:", P1 "\\SAVES") == ST_OK);        /* (there, its name in the other case) */
+    CHECK(link_make("\\??\\R:", P1 "\\..\\..\\io_escape_folder") == ST_OK);
+    NcBuf b = {0};
+    CHECK(nc_file_state_save(&b) && !b.fail);
+    CHECK(exists("%s/" PN "/saves", g_root) && !exists("%s/" PN "/TDATA", g_root));
+    NcRd r = {b.p, b.len, 0, false};
+    CHECK(nc_file_state_load(&r, NC_STATE_V_FILE));
+    CHECK(exists("%s/" PN "/TDATA/5443000d", g_root));
+    CHECK(!exists("%s/io_escape_folder", g_root) && !exists("%s/../io_escape_folder", g_root));
+    CHECK(!strcmp(link_to("\\??\\Q:"), P1 "\\TDATA\\5443000d"));
+    nc_buf_free(&b);
+    printf("%s a state's drives have their folders where its game never ran\n", g_fail == before ? "PASS" : "FAIL");
+}
+#endif
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);   /* a line is out before the sanitizer may stop the program */
@@ -1096,6 +1117,9 @@ int main(void)
     test_handle_order();
     test_handles();
     test_ports();
+#ifndef CACHE_DRIVE
+    test_state_folders();
+#endif
     test_state();
 
     usleep(300000);                     /* the files closed on their thread */

@@ -22,6 +22,7 @@ static uint32_t g_enabled;
  * A line still up after its ISR isn't delivered again. */
 static uint32_t g_edge;
 static uint32_t g_irr;
+void (*nc_irq_rise_hook)(void);
 static NcCpu *g_cpu;
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_cv;
@@ -289,6 +290,10 @@ void nc_irq_set(unsigned line, bool level)
     NcCpu *cpu = __atomic_load_n(&g_cpu, __ATOMIC_ACQUIRE);
     if (cpu) {
         nc_cpu_request_interrupt(cpu);
+    }
+    void (*rose)(void) = __atomic_load_n(&nc_irq_rise_hook, __ATOMIC_ACQUIRE);
+    if (rose) {
+        rose();
     }
     wake_idle();
 }
@@ -614,12 +619,31 @@ void nc_irq_tick(void)
  * fast computers and most of the frame on slow ones, 30 fps, #681). */
 #define IDLE_WATCH_NS 50000
 static bool g_idle_short;               /* (the guest CPU's thread) */
+static uint64_t g_idle_ns;              /* the time in idle waits so far (atomic), */
+static uint64_t g_idle_from;            /* ... and one on since (0: none), */
+static uint64_t g_idle_end;             /* ... the last one's end */
+
+uint64_t nc_irq_idle_ns(void)
+{
+    const uint64_t from = __atomic_load_n(&g_idle_from, __ATOMIC_ACQUIRE);
+    return __atomic_load_n(&g_idle_ns, __ATOMIC_ACQUIRE) + (from ? mono_ns() - from : 0);
+}
+
+/* (an interrupt ends the wait before its handler runs) */
+#define IDLING_NS 1000000
+
+bool nc_irq_idling(void)
+{
+    return __atomic_load_n(&g_idle_from, __ATOMIC_ACQUIRE) ||
+           mono_ns() - __atomic_load_n(&g_idle_end, __ATOMIC_ACQUIRE) < IDLING_NS;
+}
 
 /* (writes: a spin-wait's, which a device's write to RAM ends too) */
 static uint32_t idle_wait(uint64_t deadline_ns, uint64_t max_ns, const uint32_t *writes)
 {
     pthread_once(&g_once, init_cv);
     const uint64_t now_ns = mono_ns();
+    __atomic_store_n(&g_idle_from, now_ns, __ATOMIC_RELEASE);
     uint64_t until = now_ns + max_ns;
     if (deadline_ns && deadline_ns < until) {
         until = deadline_ns;
@@ -652,7 +676,11 @@ static uint32_t idle_wait(uint64_t deadline_ns, uint64_t max_ns, const uint32_t 
     }
     __atomic_store_n(&g_nc_idle_waiting, 0, __ATOMIC_RELAXED);
     const uint32_t lines = nc_irq_lines();
-    g_idle_short = lines && mono_ns() - now_ns < IDLE_WATCH_NS;
+    const uint64_t end_ns = mono_ns(), len = end_ns - now_ns;
+    __atomic_store_n(&g_idle_end, end_ns, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_idle_from, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_idle_ns, g_idle_ns + len, __ATOMIC_RELEASE);
+    g_idle_short = lines && len < IDLE_WATCH_NS;
     return lines;
 }
 
@@ -686,6 +714,9 @@ void nc_irq_end(void)
     g_released = false;
     __atomic_store_n(&g_nc_idle_waiting, 0, __ATOMIC_RELAXED);
     g_idle_short = false;
+    __atomic_store_n(&g_idle_ns, 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_idle_from, 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_idle_end, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&g_spin_waiting, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&g_spin_n, 0, __ATOMIC_RELAXED);
     memset(g_spin_pa, 0, sizeof(g_spin_pa));

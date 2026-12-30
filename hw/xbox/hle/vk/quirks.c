@@ -35,6 +35,19 @@ static bool mesa_turnip(const HleDriver *d)
     return d->drv.driverID == VK_DRIVER_ID_MESA_TURNIP;
 }
 
+/* Turnip on the Adreno 710, 720 and 722, which Mesa's own releases don't list
+ * (26.2.5): one driver made outside of them for the three */
+static bool turnip_710(const HleDriver *d)
+{
+    static const char *const names[] = { "(TM) 710", "(TM) 720", "(TM) 722" };
+    for (unsigned i = 0; mesa_turnip(d) && i < sizeof(names) / sizeof(names[0]); i++) {
+        if (strstr(d->props.deviceName, names[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool arm_proprietary(const HleDriver *d)
 {
     return d->drv.driverID == VK_DRIVER_ID_ARM_PROPRIETARY;
@@ -46,9 +59,9 @@ static bool mali(const HleDriver *d)
     return d->props.vendorID == 0x13B5;
 }
 
-static bool not_adreno(const HleDriver *d)
+static bool same_load_on(const HleDriver *d)
 {
-    return !qualcomm_proprietary(d) && !mesa_turnip(d);
+    return mali(d) || qualcomm_proprietary(d);
 }
 
 /* PowerVR (vendor 0x1010) before driver 0x00582558 (ARMSX2's and PPSSPP's bound) */
@@ -148,6 +161,16 @@ static bool amd_own(const HleDriver *d)
     return d->drv.driverID == VK_DRIVER_ID_AMD_PROPRIETARY || d->drv.driverID == VK_DRIVER_ID_AMD_OPEN_SOURCE;
 }
 
+static bool amd_on_windows(const HleDriver *d)
+{
+#ifdef _WIN32
+    return d->drv.driverID == VK_DRIVER_ID_AMD_PROPRIETARY;
+#else
+    (void)d;
+    return false;
+#endif
+}
+
 #ifdef XBASED_DOZEN
 /* Mesa's Vulkan over D3D12 (the Xbox build's) */
 static bool dozen(const HleDriver *d)
@@ -166,19 +189,16 @@ static bool dozen(const HleDriver *d)
  * GPU's limit): 75-470 ms/s, then 1; the queue held no longer. On the Radeon
  * one run in four put its pictures on screen 5 ms off their beat on average
  * with it, 0.6 without: a present made once the pass is done queues behind
- * what the game submitted meanwhile, and waited for the next frame. Arm's
- * other GPUs, the other Android drivers and MoltenVK are untested, so they
- * keep it. */
+ * what the game submitted meanwhile, and waited for the next frame. The
+ * Xbox Series X the same (Halo 2 at 6x: 39 of 305 pictures off their beat
+ * with it, 2 of 337 without). Arm's other GPUs, the other Android drivers
+ * and MoltenVK are untested, so they keep it. */
 static bool present_waits_on(const HleDriver *d)
 {
 #ifdef __ANDROID__
     return !mesa_turnip(d) && !mali_g52_arm(d);
 #else
-    return qualcomm_proprietary(d) || d->drv.driverID == VK_DRIVER_ID_MOLTENVK
-#ifdef XBASED_DOZEN
-           || dozen(d)
-#endif
-        ;
+    return qualcomm_proprietary(d) || d->drv.driverID == VK_DRIVER_ID_MOLTENVK;
 #endif
 }
 
@@ -266,11 +286,15 @@ static const HleQuirk k_quirks[] = {
      * vkCmdPushDescriptorSetKHR even where it advertises the extension".
      * malisx2 is not the blob: it serves push descriptors, so it keeps them. */
     { HLE_QUIRK_NO_PUSH_DESC, "no_push_desc", arm_blob },
-    /* ARMSX2 after PPSSPP: depth vs stencil load ops that differ corrupt on Mali */
-    { HLE_QUIRK_DS_SAME_LOAD, "ds_same_load", mali },
+    /* ARMSX2 after PPSSPP: depth vs stencil load ops that differ corrupt on
+     * Mali. The driver a Xiaomi Mi 11i's Adreno 660 comes with (2026-12-29)
+     * too: Republic Commando clears its depth alone three times a frame, and
+     * in ten pictures of twelve the first tile (384x480 at 2x) had garbage
+     * for its depth, a square of noise in the picture's corner; none of 26
+     * with both loaded. */
+    { HLE_QUIRK_DS_SAME_LOAD, "ds_same_load", same_load_on },
     /* ARMSX2 (tfx.glsl GPU_PROFILE_MALI) after PPSSPP's EQUAL_WZ_CORRUPTS_DEPTH */
     { HLE_QUIRK_Z_EQ_W, "z_eq_w", mali },
-    { HLE_QUIRK_FRESH_CLEAR, "fresh_clear", not_adreno },
     /* ARMSX2 (VKSwapChain.cpp) after PPSSPP: older PowerVR swapchain widths */
     { HLE_QUIRK_SWAP_W32, "swap_w32", powervr_old },
     /* ARMSX2: "Mali-G615's timestamp queries never resolve" under Arm's
@@ -329,6 +353,40 @@ static const HleQuirk k_quirks[] = {
      * layer finds no barrier missing, and with the accesses named it is
      * right in every picture. */
     { HLE_QUIRK_NAME_ACCESSES, "name_accesses", qualcomm_proprietary },
+    /* Radeon 890M, 26.10.1 (an ROG Xbox Ally X, 120 Hz with a variable rate,
+     * 2026-12-28): Serious Sam at 50 has a present every 10 ms. The ones
+     * handed over while the GPU was at the game's next picture, 1 to 3 ms of
+     * work, waited for it although they had a queue of their own, and the
+     * display, left without, went on with the old picture by itself in one of
+     * five: 22 ms and not 10. By where in a vblank the game's flips fell that
+     * was none of 530 pictures or 26 of 450. By the compute family's queue
+     * they go on 1.6 ms after the call, the GPU at work or not. A GeForce RTX
+     * 4080's go on as soon from the one as from the other. */
+    { HLE_QUIRK_PRESENT_COMPUTE, "present_compute", amd_on_windows },
+    /* Adreno 660, Turnip 27.0.0-devel (2026-12-29): a frame of Splinter Cell
+     * at 1280x960 drawn whole by the interpreters took 77 ms, 103 with the
+     * registers picked by switches. A Radeon 890M took 14 ms with those, at
+     * 1920x1440, and 21 with the array, which its compiler keeps in memory.
+     * To a GeForce RTX 4080 it was all the same. */
+    { HLE_QUIRK_REG_ARRAYS, "reg_arrays", mesa_turnip },
+    /* Adreno 660, the driver of depth_after_pass (2026-12-29): Tomb Raider:
+     * Legend clears 448 of its 480 lines, so in the pass, and never the whole
+     * depth buffer. Back from the pass of Lara's shadow, the lit ground it
+     * draws next over the bare one was missing in blocks, most of it, in three
+     * pictures of four: black flashes as she walks. Right with a submit
+     * between the two passes, with this draw at the start of the second, or,
+     * for as long as the view stood still, after one clear of the whole
+     * buffer; wrong with every barrier, layout and state tried. */
+    { HLE_QUIRK_LRZ_OLD, "lrz_old", qualcomm_proprietary },
+    /* Adreno 710, a Turnip 27.0.0-devel (#946): in the reporter's recording
+     * about one of the dashboard's pictures in twenty is black but for its
+     * last tile or two, 576 pixels across. A 660's Turnip draws the menus in
+     * tiles of 576 too, and a game's frames hardly ever. */
+    { HLE_QUIRK_FEW_DRAWS, "few_draws", turnip_710 },
+    /* An Adreno 660 at 2x: Blinx 23.9 -> 24.9 fps, Juiced 54.0 -> 56.4. Not for
+     * Turnip: whole passes took Blinx there from 29.6 to 28.1 (it chooses how
+     * to draw each by what it holds). Arm's own not measured. */
+    { HLE_QUIRK_FEW_SUBMITS, "few_submits", qualcomm_proprietary },
 };
 
 static uint32_t g_defaults;

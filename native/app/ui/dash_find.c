@@ -679,7 +679,7 @@ void scr_find(void)
     const float W = ui_w(), H = ui_h();
     D.editing_game = false;     /* the rows below are the global options */
     static LibGame *res[MAX_LIST];
-    lib_show_hidden(cfg_bool(&D.global, "ui.showhidden", false));
+    lib_show_hidden(hidden_mode() == HIDDEN_SHOW);
     const int total = lib_count(), n = dash_find_list(res, MAX_LIST);
     char sub[96];
     snprintf(sub, sizeof(sub), T(S_SHOWING), n, total);
@@ -816,7 +816,7 @@ void scr_find(void)
         }
         opt_bool(&l, S_ARCADE_LAST, "ui.arcadelast", true, false);
     }
-    opt_bool(&l, S_SHOW_HIDDEN, "ui.showhidden", false, false);    /* here too: next to the games */
+    opt_hidden(&l);     /* here too: next to the games */
     if (list_row(&l, T(S_CLEAR_FILTERS), NULL, NULL)) {
         clear_all();
     }

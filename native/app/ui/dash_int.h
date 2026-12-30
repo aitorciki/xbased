@@ -14,7 +14,7 @@
 
 typedef struct In {
     bool up, down, left, right, ok, back, x, y, lb, rb, start;
-    bool ls, rs;            /* the sticks clicked (L3, R3) */
+    bool sticks;            /* both sticks clicked at once (L3 + R3) */
     bool lt, rt;            /* the triggers pulled (Z, C) */
     bool view;              /* the gamepad's View button (V) */
     bool find;              /* F3, Ctrl+F */
@@ -182,6 +182,11 @@ void opt_int(List *l, enum UiStr label, const char *key, int lo, int hi, int ste
 void opt_calib(List *l);
 void opt_crop(List *l);
 void scr_crop(void);
+/* The games the user hid (#957): in the list, see-through; left out and
+ * counted; or left out without a word. */
+enum HiddenMode { HIDDEN_SHOW, HIDDEN_COUNT, HIDDEN_ALL };
+enum HiddenMode hidden_mode(void);
+void opt_hidden(List *l);
 /* A CRT filter's or video signal's options (dash_shader.c, #805): v the
  * setting's value, title its name. */
 void shader_opts_open(const char *v, bool sig, const char *title);

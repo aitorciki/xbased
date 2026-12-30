@@ -186,6 +186,8 @@ typedef struct PbObj {
     uint64_t part_last;                 /* written by its last write over less than half (obj_part) */
     uint64_t whole_last;                /* ... and its last write before those (frame_after) */
     uint64_t wb_written;                /* written when its last writeback was queued (writeback) */
+    uint32_t wb_seq;                    /* that writeback's note (wb_note), till its bytes on the edge
+                                           pages are in edge_hash (obj_wb_way); 0 none */
     uint64_t edge_hash[2];              /* its bytes on its first and last page (rt_cpu_sync) */
     bool cpu_used;                      /* the CPU wrote its memory lately (writeback,
                                            cpu_used_expire) */
@@ -306,6 +308,7 @@ static struct {
      * when it wrote the memory since (zread) */
     struct {
         uint32_t id, src, pa, w, h, pitch, xfmt;
+        PbPic pic;                      /* the CPU's writes into it */
         uint64_t edge_hash[2];          /* the memory's bytes on its first and last page */
         uint64_t used;                  /* zr_clock at its last read */
     } zr[MAX_ZREADS];
@@ -426,8 +429,9 @@ static struct {
 #define MOVIE_GAP_NS 250000000ll
 #define MOVIE_HOLD_NS 500000000ll           /* a picture in a texture of its own, after the last */
 #define MOVIE_VERTS 1024u                   /* vertices run for it a frame, at most */
-static bool g_movies;                       /* looked for (atomic) */
+static bool g_movies;                       /* looked for, under a widescreen patch (atomic) */
 static struct {
+    bool on;                                /* looked for in this frame */
     bool now;                               /* the frame last shown is a movie's, */
     bool round;                             /* ... whose pictures are written over earlier ones */
     uint32_t run, frame;                    /* the movie's number (the next one's between them), the frame's */
@@ -1282,8 +1286,12 @@ static bool span_written(uint32_t lo, uint32_t len, const uint64_t h[2])
     return mid || first || last;
 }
 
+static unsigned obj_wb_way(PbObj *o);
+
+/* (a writeback still on its way there sets them as it lands) */
 static void obj_edges_set(PbObj *o)
 {
+    (void)obj_wb_way(o);
     span_edges_set(o->d.pa, o->d.pitch * o->d.h, o->edge_hash);
 }
 
@@ -1496,6 +1504,93 @@ static void rt_upload(PbObj *o, uint32_t id, bool used)
     rt_upload_rows(o, id, used, 0, o->d.h);
 }
 
+/* A writeback of the old paths' (writeback, writeback_range) counts as a
+ * write to its memory when it lands (the GPU writes guest RAM in place, no
+ * host write reports it): a target the coherence keeps over the same memory
+ * (a twin) has its memory newer then */
+#define WB_NOTES 256                        /* (the timeline holds no more) */
+enum { WB_QUEUED, WB_LANDED, WB_GONE };
+static struct {
+    uint32_t pa, len;
+    uint64_t v;
+    uint32_t seq;                           /* which note this is */
+    uint32_t span;                          /* the target's memory from pa on (0: a depth buffer's) */
+    uint64_t h[2];                          /* its bytes on its first and last page as they landed */
+    int state;                              /* (atomic) */
+} g_wbn[WB_NOTES];
+static uint32_t g_wbn_next;
+
+/* Whether a writeback of len bytes lands all of a target's own on its first
+ * page (k 0) or its last (1), its memory [pa, pa + span) */
+static bool wb_edge(uint32_t pa, uint32_t len, uint32_t span, unsigned k)
+{
+    return pa + len >= (k ? pa + span : MIN(pa + span, (pa & ~4095u) + 4096));
+}
+
+/* Its bytes are in memory, and no store of the guest's into them yet: one
+ * waits for the value this comes before (mem/barrier.c), one beside them
+ * leaves them as they are */
+static void wb_landed(uint32_t seq, bool landed)
+{
+    const uint32_t k = seq % WB_NOTES;
+    if (landed) {
+        if (g_wbn[k].span) {
+            span_edges_set(g_wbn[k].pa, g_wbn[k].span, g_wbn[k].h);
+        }
+        hle_mem_host_wrote(g_wbn[k].pa, g_wbn[k].len);
+    }
+    __atomic_store_n(&g_wbn[k].state, landed ? WB_LANDED : WB_GONE, __ATOMIC_RELEASE);
+}
+
+/* o: the target whose image it is (NULL: a depth buffer's words) */
+static void wb_note(PbObj *o, uint32_t pa, uint32_t len, uint64_t v)
+{
+    const uint32_t seq = ++g_wbn_next ? g_wbn_next : ++g_wbn_next, k = seq % WB_NOTES;
+    g_wbn[k].pa = pa;
+    g_wbn[k].len = len;
+    g_wbn[k].v = v;
+    g_wbn[k].seq = seq;
+    g_wbn[k].span = o ? o->d.pitch * o->d.h : 0;
+    __atomic_store_n(&g_wbn[k].state, WB_QUEUED, __ATOMIC_RELEASE);
+    if (!hle_tl_land_note(v, wb_landed, seq)) {
+        __atomic_store_n(&g_wbn[k].state, WB_GONE, __ATOMIC_RELEASE);
+    }
+    if (o) {
+        o->wb_seq = seq;
+    }
+}
+
+/* The edge pages (bit 0 its first, 1 its last) of o's memory whose own bytes
+ * its last writeback is on its way to: what the memory holds there is older
+ * than the image, and none of it the CPU's (its stores into them wait).
+ * Landed, those bytes are what the CPU's writes are told from: seen as the
+ * CPU's, as they were, they went over the image, drawn into again meanwhile,
+ * a frame old. */
+static unsigned obj_wb_way(PbObj *o)
+{
+    if (!o->wb_seq) {
+        return 0;
+    }
+    const uint32_t k = o->wb_seq % WB_NOTES;
+    const bool over = g_wbn[k].v <= hle_tl_completed();     /* (read first: the note comes before it) */
+    const int st = g_wbn[k].seq == o->wb_seq ? __atomic_load_n(&g_wbn[k].state, __ATOMIC_ACQUIRE) : WB_GONE;
+    unsigned way = 0;
+    for (unsigned i = 0; i < 2 && st != WB_GONE; i++) {
+        if (!wb_edge(g_wbn[k].pa, g_wbn[k].len, g_wbn[k].span, i)) {
+            continue;
+        }
+        if (st == WB_LANDED) {
+            o->edge_hash[i] = g_wbn[k].h[i];
+        } else if (!over) {
+            way |= 1u << i;
+        }
+    }
+    if (st != WB_QUEUED || over) {
+        o->wb_seq = 0;
+    }
+    return way;
+}
+
 /* The rows of target o's memory the CPU wrote since its image last took it,
  * by span_written's rules (the pages wholly inside it by their dirty bits,
  * its first and last by its own bytes there); false: none. take: those
@@ -1507,15 +1602,17 @@ static void rt_upload(PbObj *o, uint32_t id, bool used)
  * all the time: every few seconds one of its writes fell there, and the
  * picture of three frames before was on screen for one, the new one's glow
  * over it (white flashes). */
-static bool obj_cpu_rows(const PbObj *o, HleRowRuns *r, bool take)
+static bool obj_cpu_rows(PbObj *o, HleRowRuns *r, bool take)
 {
+    const unsigned way = obj_wb_way(o);
     const uint32_t lo = o->d.pa, hi = lo + o->d.pitch * o->d.h, p0 = lo & ~4095u, pl = (hi - 1) & ~4095u;
     uint32_t seen = 0;                          /* the bytes of the inner pages seen written up to p */
     *r = (HleRowRuns){ .pitch = o->d.pitch, .h = o->d.h };
     for (uint32_t p = p0;; p += 4096) {
         const uint32_t s0 = MAX(lo, p), s1 = MIN(hi, p + 4096);
         const bool edge = p == p0 || p == pl;
-        const bool d = edge_dirty(p) && (!edge || span_hash(s0, s1 - s0) != o->edge_hash[p != p0]);
+        const bool d = edge_dirty(p) && (!edge || (!(way & (p == p0 ? 1u : 2u)) &&
+                                                   span_hash(s0, s1 - s0) != o->edge_hash[p != p0]));
         if (d && !edge) {
             seen += 4096;
         } else if (seen) {
@@ -1578,33 +1675,6 @@ static bool rt_cpu_sync(uint32_t id)
 }
 
 #define WRITEBACK_MAX 16384u                /* bytes: a small target goes back to memory */
-
-/* A writeback of the old paths' (writeback, writeback_range) counts as a
- * write to its memory when it lands (the GPU writes guest RAM in place, no
- * host write reports it): a target the coherence keeps over the same memory
- * (a twin) has its memory newer then */
-#define WB_NOTES 256                        /* (the timeline holds no more) */
-static struct {
-    uint32_t pa, len;
-    uint64_t v;
-} g_wbn[WB_NOTES];
-static uint32_t g_wbn_next;
-
-static void wb_landed(uint32_t token, bool landed)
-{
-    if (landed) {
-        hle_mem_host_wrote(g_wbn[token % WB_NOTES].pa, g_wbn[token % WB_NOTES].len);
-    }
-}
-
-static void wb_note(uint32_t pa, uint32_t len, uint64_t v)
-{
-    const uint32_t k = g_wbn_next++ % WB_NOTES;
-    g_wbn[k].pa = pa;
-    g_wbn[k].len = len;
-    g_wbn[k].v = v;
-    hle_tl_land_note(v, wb_landed, k);
-}
 
 /* The decoder about to read [pa, pa + len) on the CPU: the writebacks queued
  * into it land first */
@@ -1689,7 +1759,7 @@ static void writeback_reads(uint32_t id, bool reads)
         hle_barrier_guard_landing(d->pa, len, lv);
     }
     hle_fe_commit();
-    wb_note(d->pa, len, hle_fe_last_value() + 1);
+    wb_note(o, d->pa, len, hle_fe_last_value() + 1);
     if (o) {
         o->wb_written = o->mem_whole = o->written;
         obj_landing_queued(o);
@@ -1867,19 +1937,29 @@ static void zalias(void)
 
 /* The window clip (Dead or Alive 3's SetScissors: its character select
  * draws the fighter clipped to the portrait's frame): 8 rectangles, corners
- * in logical pixels, both included; inclusive (draw inside them) or
- * exclusive (outside). Unused ones: D3D sets the first over the whole
- * surface (w x h) when it clips nothing, and leaves the rest at 0, one pixel
- * at the origin. The used ones' box, [x1, y1, x2, y2), clips an inclusive
- * set (their union when they're apart); an exclusive one is
- * window_clip_out's. False: no clip (or an exclusive one). */
+ * in logical pixels, both included; inclusive (draw inside any of them) or
+ * exclusive (outside them all). Unused ones are 0, one pixel at the origin,
+ * until D3D writes them, and then stay as they were: when it clips nothing
+ * it sets the first over the whole surface (w x h) and leaves the rest. That
+ * one alone lets everything through. Top Spin ends a replay's transition so,
+ * the picture's inset still in the second: clipped to that, the match went
+ * on in a small square over the replay's last picture. The used ones' box,
+ * [x1, y1, x2, y2), clips an inclusive set (their union when they're apart);
+ * an exclusive one is window_clip_out's. False: no clip (or an exclusive
+ * one). */
 static bool window_clip(uint32_t w, uint32_t h, int32_t r[4])
 {
     int32_t b[4] = { INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN };
+    if (R(NV097_SET_WINDOW_CLIP_TYPE) & 1) {
+        return false;
+    }
     for (unsigned i = 0; i < 8; i++) {
         const uint32_t x = R(NV097_SET_WINDOW_CLIP_HORIZONTAL + 4 * i), y = R(NV097_SET_WINDOW_CLIP_VERTICAL + 4 * i);
         const int32_t x1 = x & 0xFFF, x2 = ((x >> 16) & 0xFFF) + 1, y1 = y & 0xFFF, y2 = ((y >> 16) & 0xFFF) + 1;
-        if ((!x && !y) || (x1 == 0 && y1 == 0 && x2 >= (int32_t)w && y2 >= (int32_t)h)) {
+        if (x1 == 0 && y1 == 0 && x2 >= (int32_t)w && y2 >= (int32_t)h) {
+            return false;
+        }
+        if (!x && !y) {
             continue;
         }
         b[0] = MIN(b[0], x1);
@@ -1887,7 +1967,7 @@ static bool window_clip(uint32_t w, uint32_t h, int32_t r[4])
         b[2] = MAX(b[2], x2);
         b[3] = MAX(b[3], y2);
     }
-    if (b[0] == INT32_MAX || (R(NV097_SET_WINDOW_CLIP_TYPE) & 1)) {
+    if (b[0] == INT32_MAX) {
         return false;
     }
     memcpy(r, b, sizeof(b));
@@ -2588,12 +2668,18 @@ static void restored_display(void)
  * over it with the CPU: over memory without the movie, they came up on a
  * strip of older frames, their subtitles in it (#620). Titles that leave
  * their frame buffers alone pay nothing once those are protected
- * (mem/barrier.c keeps them so until they are touched). */
+ * (mem/barrier.c keeps them so until they are touched).
+ * Only the rows the GPU drew are older (land_rows). Tomb Raider: Legend's
+ * frames are 448 rows of 480-row objects with its heap after them: its first
+ * write there each frame waited for a copy of the whole frame, 1 to 2 ms, for
+ * one of its three buffers alone. It moves everything by the time between its
+ * frames' starts, so one frame in three moved 8 % too far and the next too
+ * little. */
 static void front_stale(const PbObj *o)
 {
     const HleFmtInfo *fi = o && o->d.pitch && !o->owner ? hle_fmt_info(o->d.xfmt) : NULL;
     const bool colour = fi && !(fi->flags & (HLE_FI_DEPTH | HLE_FI_DXT));
-    hle_barrier_set_stale(colour ? o->d.pa : 0, colour ? o->d.pitch * o->d.h : 0, front_fill);
+    hle_barrier_set_stale(colour ? o->d.pa : 0, colour ? o->d.pitch * land_rows(o) : 0, front_fill);
 }
 
 static void shown_part(const PbObj *o, uint32_t ax, uint32_t ay, uint32_t *w, uint32_t *h);
@@ -2712,7 +2798,9 @@ static PbObj *frame_after(const PbObj *bound)
  * at its start, 12 ms apart); the last picture of a movie stays its as long as
  * it is shown, one in YUV or written over an earlier one, and the title screen
  * after it, in a texture of its own, is none of its from its first frame.
- * Looked for only under such a patch (hle_pbd_movies). */
+ * Looked for under such a patch (hle_pbd_movies), and with the frame rate
+ * lifted, which goes back to the console's own while a movie is on screen
+ * (hle_host_movie_frame). */
 void hle_pbd_movies(bool on)
 {
     __atomic_store_n(&g_movies, on, __ATOMIC_RELAXED);
@@ -2746,7 +2834,10 @@ static bool movie_covers(unsigned i, float w, float h)
 /* Whether the frame about to be shown, o, is a movie's; the next one starts. */
 static bool movie_frame(const PbObj *o)
 {
-    if (!__atomic_load_n(&g_movies, __ATOMIC_RELAXED) || !o) {
+    const bool looked = g_mov.on;
+    g_mov.on = __atomic_load_n(&g_movies, __ATOMIC_RELAXED) || hle_host_rate_lifted();
+    g_mov.now = g_mov.now && looked;
+    if (!looked || !o) {
         return false;
     }
     const float w = (float)o->d.w, h = (float)(g_pd.disp_h ? MIN(o->d.h, g_pd.disp_h * MAX(g_pd.shown_ay, 1u)) : o->d.h);
@@ -2782,15 +2873,25 @@ static bool movie_frame(const PbObj *o)
     if (g_mov.now != was) {
         HLE_RUN_STATIC(unsigned, s_told, 0)
         if (s_told++ < 16) {
-            hle_log("xbased-hle-pb", "movie: %s (first 16 logged)", g_mov.now ? "the frame shown is one's, in its own "
-                    "shape from here" : "over, the widescreen patch's shape again");
+            hle_log("xbased-hle-pb", "movie: %s (first 16 logged)", g_mov.now ? "the frame shown is one's" : "over");
         }
     }
     g_mov.frame++;
     g_mov.deep = g_mov.again = g_mov.yuv = false;
     g_mov.verts = 0;
     memset(g_mov.part, 0, sizeof(g_mov.part));
+    if (g_mov.now) {
+        hle_host_movie_frame();
+    }
     return g_mov.now;
+}
+
+/* Whether a draw of something solid is one to look at: the first on the frame,
+ * all after it are over 3D (movie_draw) */
+static bool movie_waits(void)
+{
+    const PbObj *rt = g_pd.rt_obj;
+    return g_mov.on && !g_mov.deep && rt && g_pd.disp_w && rt->d.w >= g_pd.disp_w && rt->d.h >= g_pd.disp_h;
 }
 
 static void owners_release(void);
@@ -2817,7 +2918,7 @@ static void flip_owed(uint32_t pa)
         return;
     }
     __atomic_store_n(&g_pd.flipped_ns, now, __ATOMIC_RELAXED);
-    hle_pb_frame_flipped();
+    hle_pb_frame_flipped(f.at + 1u, f.before, f.for_ns);
     hle_hitch_frame(f.id, HLE_FR_FLIP);
     hle_disp_present_at(f.id, due);
     fps_log();
@@ -3114,18 +3215,18 @@ void hle_pbd_display(uint32_t pa, bool flip)
  * and waits on a button: no flip came to present them. */
 static bool present_flipped(void)
 {
-    uint32_t id;
-    if (!hle_flipq_take_flipped(&g_pd.fq, &id)) {
+    HleFlipqFrame f;
+    if (!hle_flipq_take_flipped(&g_pd.fq, &f)) {
         return false;
     }
     __atomic_store_n(&g_pd.shown_ns, hle_now_ns(), __ATOMIC_RELAXED);
-    hle_pb_frame_flipped();
-    hle_hitch_frame(id, HLE_FR_FLIP);
-    hle_disp_present_at(id, hle_host_flip_vblank_ns());  /* this vblank's scanout shows it: due then, as a flip's */
+    hle_pb_frame_flipped(f.at + 1u, f.before, f.for_ns);
+    hle_hitch_frame(f.id, HLE_FR_FLIP);
+    hle_disp_present_at(f.id, hle_host_flip_vblank_ns());  /* this vblank's scanout shows it: due then, as a flip's */
     fps_log();
     if (g_pd.flipped_presents++ < 4) {
         hle_log("xbased-hle-pb", "scanout: swap %u, flipped before it came, had no flip since: shown "
-                "(first 4 logged)", id);
+                "(first 4 logged)", f.id);
     }
     return true;
 }
@@ -3420,30 +3521,33 @@ void hle_pbd_overlay(bool show)
     g_mov.overlay = on && ((uint32_t)(dst[2] - dst[0]) * 10 >= c->fb_w * 9 ||
                            (uint32_t)(dst[3] - dst[1]) * 10 >= c->fb_h * 9);
     g_mov.overlay_keyed = c->ckey;
-    /* the overlay is scanned out with the frame on screen: a title that
-     * plays a movie through it without flipping still shows it (as D3D
-     * mode's UpdateOverlay does) */
-    if (on && g_pd.shown_id && hle_now_ns() - g_pd.shown_ns > 50000000) {
-        HleCmdSwap *s = begin(HLE_OP_SWAP, sizeof(*s));
-        s->value = hle_fe_next_value();
-        s->swap_id = ++g_pd.swap_ids;
-        s->surf = g_pd.shown_id;
-        s->pa = 0;
-        s->black = g_pd.blank;
-        s->movie = movie_frame(obj_of(g_pd.shown_id));
-        shown_part(obj_of(g_pd.shown_id), g_pd.shown_ax, g_pd.shown_ay, &s->src_w, &s->src_h);
-        hle_hitch_pb_swap(s->swap_id);      /* a frame to the monitor, not a gap */
-        hle_hitch_frame(s->swap_id, HLE_FR_FLIP);
-        hle_fe_commit();
-        hle_disp_present(s->swap_id);
-        fps_log();
-        g_pd.epoch++;
-    }
     HLE_RUN_STATIC(unsigned, s_logged, 0)
     if (s_logged++ < 4 || g_dlog_left > 0) {
         hle_log("xbased-hle-pb", "overlay %s: %ux%u -> %d,%d-%d,%d", on ? "on" : "off", w, h,
                 on ? dst[0] : 0, on ? dst[1] : 0, on ? dst[2] : 0, on ? dst[3] : 0);
     }
+}
+
+void hle_pbd_overlay_frame(void)
+{
+    if (!g_pd.on || !g_pd.device || !g_pd.overlay_on || !g_pd.shown_id ||
+        hle_now_ns() - g_pd.shown_ns <= 50000000) {
+        return;
+    }
+    HleCmdSwap *s = begin(HLE_OP_SWAP, sizeof(*s));
+    s->value = hle_fe_next_value();
+    s->swap_id = ++g_pd.swap_ids;
+    s->surf = g_pd.shown_id;
+    s->pa = 0;
+    s->black = g_pd.blank;
+    s->movie = movie_frame(obj_of(g_pd.shown_id));
+    shown_part(obj_of(g_pd.shown_id), g_pd.shown_ax, g_pd.shown_ay, &s->src_w, &s->src_h);
+    hle_hitch_pb_swap(s->swap_id);          /* a frame to the monitor, not a gap */
+    hle_hitch_frame(s->swap_id, HLE_FR_FLIP);
+    hle_fe_commit();
+    hle_disp_present(s->swap_id);
+    fps_log();
+    g_pd.epoch++;
 }
 
 /* A title's flips in its traps' handlers, before their frames' swaps: every
@@ -3507,8 +3611,7 @@ void hle_pb_flipped(uint32_t start)
         }
     }
     __atomic_store_n(&g_pd.flipped_ns, now, __ATOMIC_RELAXED);     /* once a frame */
-    hle_pb_frame_shown(f.at + 1u, f.ns);
-    hle_pb_frame_flipped();
+    hle_pb_frame_flipped(f.at + 1u, f.before, f.for_ns);
     hle_hitch_frame(f.id, HLE_FR_FLIP);
     /* due at the vblank this flip came in: the console's display changes
      * there, whenever the handler got to run */
@@ -4575,8 +4678,10 @@ static void tex_evict(void)
  * decodes its movies on the CPU into its 1440 x 480 depth buffer's memory,
  * rows 6144 bytes apart as the buffer's, and draws them from there as a
  * texture: read as rows of 5760, each row 96 texels on from the one above,
- * the movie was slanted lines. */
-static uint32_t zread(uint32_t pa, uint32_t w, uint32_t h, uint32_t pitch, const uint8_t map[4], uint32_t xfmt)
+ * the movie was slanted lines. *pic: the CPU's writes into it (movie_draw:
+ * Splinter Cell: Double Agent's movies come so). */
+static uint32_t zread(uint32_t pa, uint32_t w, uint32_t h, uint32_t pitch, const uint8_t map[4], uint32_t xfmt,
+                      PbPic **pic)
 {
     const bool halves = map[0] == HLE_ZREAD_HALVES;
     const uint32_t bpp = halves ? 2 : 4;
@@ -4655,6 +4760,7 @@ static uint32_t zread(uint32_t pa, uint32_t w, uint32_t h, uint32_t pitch, const
         g_pd.zr[i].h = h;
         g_pd.zr[i].pitch = pitch;
         g_pd.zr[i].xfmt = xfmt;
+        g_pd.zr[i].pic = (PbPic){ 0 };
         HleCmdObj *c = begin(HLE_OP_OBJ_CREATE, sizeof(*c));
         memset(c, 0, sizeof(*c));
         c->s = (HleSurfDesc){ .id = g_pd.zr[i].id, .xfmt = halves ? xfmt : HLE_XFMT_LIN_A8R8G8B8,
@@ -4681,6 +4787,7 @@ static uint32_t zread(uint32_t pa, uint32_t w, uint32_t h, uint32_t pitch, const
             const HleRect r = { 0, 0, (int32_t)w, (int32_t)h };
             const int32_t pt[1][2] = { { 0, 0 } };
             hle_res_upload(g_pd.zr[i].id, pa, pitch, 1, &r, pt);
+            movie_pic(&g_pd.zr[i].pic);
             if (g_pd.zr_uploads++ < 8) {
                 hle_log("xbased-hle-pb", "texture %08x over depth target %u: the CPU's writes (%ux%u, "
                         "first 8 logged)", pa, src->id, w, h);
@@ -4691,6 +4798,7 @@ static uint32_t zread(uint32_t pa, uint32_t w, uint32_t h, uint32_t pitch, const
         }
     }
     zwrite_due(src);
+    *pic = &g_pd.zr[i].pic;
     g_pd.zr[i].src = src->id;
     g_pd.zr[i].used = ++g_pd.zr_clock;
     HleCmdZRead *z = begin(HLE_OP_ZREAD, sizeof(*z));
@@ -5045,8 +5153,9 @@ static uint32_t texture(unsigned s, bool *unset, bool *lin, bool *zcol)
                (MAX(pitch, 64u) / 64 - 1) << HLE_SIZE_PITCH_SHIFT;
         static const uint8_t k_halves[4] = { HLE_ZREAD_HALVES, 0, 0, 0 };
         uint8_t map[4];
-        uint32_t zid = hle_res_zread_map(code, map) ? zread(pa, rect >> 16, rect & 0xFFFF, pitch, map, code) :
-                       code == HLE_XFMT_LIN_L16 ? zread(pa, rect >> 16, rect & 0xFFFF, pitch, k_halves, code) : 0;
+        PbPic **pic = &g_mov.tex[s];
+        uint32_t zid = hle_res_zread_map(code, map) ? zread(pa, rect >> 16, rect & 0xFFFF, pitch, map, code, pic) :
+                       code == HLE_XFMT_LIN_L16 ? zread(pa, rect >> 16, rect & 0xFFFF, pitch, k_halves, code, pic) : 0;
         if (zid) {
             return zid;
         }
@@ -5473,6 +5582,9 @@ bool hle_pbd_novis(void)
     return off;
 }
 
+/* (HLE_QUIRK_FEW_SUBMITS) the longest without one, whatever the GPU has left */
+#define KICK_LONGEST_NS 32000000
+
 /* debug: XBASED_HLE_PB_KICK_MS, the periodic submit boundary's interval
  * (default 4; 0: none, a frame's swap submits) */
 static int64_t kick_interval_ns(void)
@@ -5613,7 +5725,7 @@ static unsigned writeback_range(uint32_t pa, uint32_t end, bool gpu_newer, const
         hle_res_rb_land(rb, fb, len, v, false, 0, 0);
         hle_barrier_arm(next->d.pa, len, v);
         hle_fe_commit();
-        wb_note(next->d.pa, len, v);
+        wb_note(next, next->d.pa, len, v);
         next->mem_whole = next->written;
         obj_landing_queued(next);
         *lv = MAX(*lv, v);
@@ -7229,7 +7341,7 @@ static void emit(HleCmdDraw *d)
         d->flat2d = 2;
     }
     d->tex_edge = ff ? 0 : edge_stages(d, prog);
-    if (__atomic_load_n(&g_movies, __ATOMIC_RELAXED)) {
+    if (g_mov.on) {
         movie_draw(d, ff, prog);
     }
     d->fog_carry_on = 0;
@@ -7282,8 +7394,12 @@ static void emit(HleCmdDraw *d)
     if (++g_pd.kick_draws >= 256) {
         g_pd.kick_draws = 0;
         int64_t now = hle_now_ns();
-        const int64_t every = kick_interval_ns();
-        if (every && (now - g_pd.kick_ns >= every || g_pd.vis_unsent)) {
+        const int64_t every = kick_interval_ns(), since = now - g_pd.kick_ns;
+        bool due = since >= every || g_pd.vis_unsent;
+        if (hle_quirk(HLE_QUIRK_FEW_SUBMITS)) {
+            due = since >= KICK_LONGEST_NS || (due && hle_tl_completed() >= hle_fe_last_value());
+        }
+        if (every && due) {
             g_pd.kick_ns = now;
             kick();
         }
@@ -7614,9 +7730,11 @@ static void draw_arrays(void)
     uint32_t n = g_pd.nidx;
     uint32_t lo = UINT32_MAX, hi = 0;
     bool joined = false;                    /* strips joined, JOIN_SEP between them (one that waited in vain: none) */
+    uint32_t seps = 0;
     for (uint32_t i = 0; i < n; i++) {
         if (g_pd.idx[i] == JOIN_SEP) {
             joined = g_pd.join_n > 0;
+            seps++;
         } else {
             lo = MIN(lo, g_pd.idx[i]);
             hi = MAX(hi, g_pd.idx[i]);
@@ -7761,8 +7879,9 @@ static void draw_arrays(void)
     }
     /* indices, rebased (and quads, line loops and fans as lists converted) */
     uint32_t cnt = hle_draw_prim_count(pt, n);
+    const bool sew = joined && !hle_back_restart_ok();
     uint8_t *ib;
-    uint32_t ib_off = cnt ? arena_idx(2 * cnt + 4, &ib) : HLE_ARENA_FULL;
+    uint32_t ib_off = cnt ? arena_idx(2 * (cnt + (sew ? 2 * seps : 0)) + 4, &ib) : HLE_ARENA_FULL;
     if (ib_off == HLE_ARENA_FULL) {
         skip(SK_DRAW_ARRAYS_ARENA2);
         return;
@@ -7772,6 +7891,8 @@ static void draw_arrays(void)
             g_pd.idx16[i] = gat ? g_gat_place[g_pd.idx[i] - lo] : (uint16_t)(g_pd.idx[i] - lo);
         }
         hle_draw_prim_indices(pt, g_pd.idx16, n, 0, (uint16_t *)ib);
+    } else if (sew) {
+        cnt = hle_strips_sew(g_pd.idx, n, lo, (uint16_t *)ib);
     } else if (joined) {
         uint16_t *o = (uint16_t *)ib;
         for (uint32_t i = 0; i < n; i++) {
@@ -7803,7 +7924,8 @@ static void draw(void);
 /* Strips drawn back to back (SET_BEGIN_END's end, then the next one's begin
  * with nothing between) join one draw: their indices one after another,
  * 0xFFFF between them, drawn with primitive restart (HleCmdDraw.restart),
- * the triangles each would have given. 007 Everything or Nothing draws its
+ * or sewn where a driver can't turn that on by draw (pb/strips.h), the
+ * triangles each would have given. 007 Everything or Nothing draws its
  * courtyard as ~27000 strips of ~5 vertices a frame, 95% of them back to
  * back: one draw each, decoded, copied and recorded alone, it ran at 46 fps
  * uncapped on a fast PC and 14 to 21 on the reporter's laptop (#429). A
@@ -7899,7 +8021,7 @@ void hle_pbd_join_check(uint32_t m, uint32_t v, bool kelvin)
 /* Whether the draws of the state as it is may join others than strips: not
  * where what one is, or its few corners, decide how it is drawn (points or
  * lines instead of its triangles, a corner's colour for each, a program that
- * finds the fog left, a movie's quads, a fade by the blend constant or a
+ * finds the fog left, what tells a movie, a fade by the blend constant or a
  * signed blend: vk/draw.c fade_two_pass, sblend_two_pass), nor flat pictures
  * (flat2d), nor where a draw reads what the one before it drew (a stage on
  * the target). */
@@ -7910,13 +8032,16 @@ static bool mix_state(void)
     }
     g_mix.known = true;
     g_mix.ok = g_mix.target = false;
-    if (g_fogc.on || __atomic_load_n(&g_movies, __ATOMIC_RELAXED) ||
+    if (g_fogc.on ||
         R(0x038C) - 0x1B00u < 2 || R(0x0390) - 0x1B00u < 2 ||   /* SET_FRONT / BACK_POLYGON_MODE */
         R(0x037C) == 0x1D00 ||                                  /* SET_SHADE_MODE */
         R(0x0348) - 0x8001u < 4 || R(0x0350) - 0xF005u < 2) {   /* SET_BLEND_FUNC_DFACTOR, _EQUATION */
         return false;
     }
     sync_rt();
+    if (movie_waits()) {
+        return false;
+    }
     for (unsigned s = 0; s < 4; s++) {
         const HleFmtInfo *fi = hle_fmt_info(HLE_FMT_CODE(R(NV097_SET_TEXTURE_FORMAT + 64 * s)));
         const uint32_t pa = R(NV097_SET_TEXTURE_OFFSET + 64 * s) & 0x0FFFFFFFu;
@@ -8013,7 +8138,8 @@ static void join_end_strip(int nb)
 {
     const uint32_t start = g_pd.join_start, n = g_pd.nidx, pt = g_pd.prim;
     bool can = hle_strips_kind(pt) && !g_pd.nimm && !g_pd.ninl && n > start && n + 2 < g_pd.cap &&
-               (pt == NV2A_PRIM_TRIANGLE_STRIP || n - start <= MIX_MAX) && hle_back_restart_ok();
+               (pt == NV2A_PRIM_TRIANGLE_STRIP || n - start <= MIX_MAX) &&
+               (hle_back_restart_ok() || (R(0x038C) - 0x1B00u >= 2 && R(0x0390) - 0x1B00u >= 2));  /* (filled) */
     uint32_t to = 0;
     uint32_t next = !can || !nb ? 0 : nb > 0 ? pt : hle_pb_next_begin(pt, g_pd.cload, &to);
     next = hle_strips_kind(next) ? next : 0;
@@ -9429,9 +9555,12 @@ static void coh_drawn(PbObj *o)
  * never wrote: the unbind came later, or its landing after the read. TOCA
  * Race Driver 3 draws each car's number into a 64 x 64 target, compresses
  * it into the car's DXT1 livery with D3DX and frees it: the panels came out
- * transparent, holes in the cars where the numbers go (#524, #349). Only a
- * target that has its pages to itself: a guard over a smaller one would
- * hold the guest's own bytes beside it too. */
+ * transparent, holes in the cars where the numbers go (#524, #349). One on
+ * pages it shares too, the guest's own bytes beside it reached for it by the
+ * host meanwhile (hle_mem_stale_neighbour): Tony Hawk's American Wasteland
+ * makes its graffiti that way, each layer in a 64 x 64 target in the middle
+ * of its heap, and read an older texture there: the tags sprayed on the
+ * walls were rows of dashes (#949). */
 void hle_pbd_fence_target(void)
 {
     PbObj *b = g_pd.on && g_pd.device ? g_pd.rt_obj : NULL;
@@ -9440,7 +9569,7 @@ void hle_pbd_fence_target(void)
         return;
     }
     const uint64_t len = (uint64_t)b->d.pitch * b->d.h;
-    if (len <= WRITEBACK_MAX && !(b->d.pa & 4095u) && !(len & 4095u)) {
+    if (len <= WRITEBACK_MAX) {
         writeback_reads(g_pd.rt, true);
     }
 }
@@ -9586,7 +9715,8 @@ static uint64_t vb_land_depth(PbObj *x)
     if (!hle_res_zread_map(HLE_XFMT_LIN_A8R8G8B8, map)) {
         return 0;
     }
-    const uint32_t zid = zread(x->d.pa, x->d.w, x->d.h, x->d.pitch, map, HLE_XFMT_LIN_A8R8G8B8);
+    PbPic *pic;
+    const uint32_t zid = zread(x->d.pa, x->d.w, x->d.h, x->d.pitch, map, HLE_XFMT_LIN_A8R8G8B8, &pic);
     if (!zid) {
         return 0;                           /* a colour target there is the memory's last writer */
     }
@@ -9606,7 +9736,7 @@ static uint64_t vb_land_depth(PbObj *x)
     hle_res_rb_land(rb, fb, len, v, false, 0, 0);
     hle_barrier_arm(x->d.pa, len, v);
     hle_fe_commit();
-    wb_note(x->d.pa, len, v);
+    wb_note(NULL, x->d.pa, len, v);
     x->z_landed = x->written;
     return v;
 }

@@ -375,7 +375,9 @@ static void draw_scan_badge(void)
 {
     const float W = ui_w(), h = 28, y = g_clock_left > 0 ? 30 : 78;
     char t[96];
+    lib_show_hidden(hidden_mode() == HIDDEN_SHOW);  /* (as many as the Games screen says) */
     snprintf(t, sizeof(t), T(S_LOADING_GAMES), lib_count());
+    lib_show_hidden(true);
     const float tw = ui_text_width(t, 18, UI_FONT_REGULAR), w = tw + 58;
     const float x = (g_clock_left > 0 ? g_clock_left - 24 : W - 60) - w;
     ui_round(x, y, w, h, h / 2, (UiColor){0x10, 0x30, 0x08, 0xE0});
@@ -724,6 +726,14 @@ static bool pads_away(void)
 #endif
 }
 
+/* a gamepad's two sticks held clicked */
+static bool both_sticks(SDL_JoystickID which)
+{
+    SDL_Gamepad *gp = SDL_GetGamepadFromID(which);
+    return gp && SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_LEFT_STICK) &&
+           SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+}
+
 /* The clipboard's text for a one-line field (#603): its first line (empty
  * ones before it skipped), its spaces as they are ("Big " put in a name),
  * tabs and other control characters as spaces, as many whole characters as
@@ -804,13 +814,16 @@ static void touch_menus_take(In *in)
     static const struct {
         uint16_t bit;
         size_t off;
-    } k_small[] = {{NC_PAD_START, offsetof(In, start)}, {NC_PAD_BACK, offsetof(In, view)},
-                   {NC_PAD_LTHUMB, offsetof(In, ls)}, {NC_PAD_RTHUMB, offsetof(In, rs)}};
+    } k_small[] = {{NC_PAD_START, offsetof(In, start)}, {NC_PAD_BACK, offsetof(In, view)}};
     for (size_t i = 0; i < sizeof(k_small) / sizeof(k_small[0]); i++) {
         if ((s.buttons & k_small[i].bit) && !(was.buttons & k_small[i].bit)) {
             *(bool *)((char *)in + k_small[i].off) = true;
             used = true;
         }
+    }
+    const uint16_t both = NC_PAD_LTHUMB | NC_PAD_RTHUMB;
+    if ((s.buttons & both) == both && (was.buttons & both) != both) {
+        in->sticks = used = true;   /* L3 + R3 */
     }
     /* the d-pad and the left stick: the directions, held ones repeating */
     const float lx = s.lx / 32767.0f, ly = s.ly / 32767.0f;     /* (y up) */
@@ -1246,8 +1259,10 @@ static void poll_input(void)
             case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: in->rb |= down; break;
             case SDL_GAMEPAD_BUTTON_START: in->start |= down; break;
             case SDL_GAMEPAD_BUTTON_BACK: in->view |= down; break;
-            case SDL_GAMEPAD_BUTTON_LEFT_STICK: in->ls |= down; break;
-            case SDL_GAMEPAD_BUTTON_RIGHT_STICK: in->rs |= down; break;
+            case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+            case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+                in->sticks |= down && both_sticks(e.gbutton.which);
+                break;
             default: break;
             }
             break;
@@ -2247,7 +2262,7 @@ static const struct {
 #endif
     {S_FSRATE, S_H_FSRATE, HELP_NOW},
     {S_MAXFPS, S_H_MAXFPS, HELP_ON_RESUME}, {S_AUDIO_OUTPUT, S_H_AUDIO_OUT, HELP_NEXT_START},
-    {S_VOLUME, S_H_VOLUME, HELP_ON_RESUME}, {S_HRTF, S_H_HRTF, HELP_ON_RESUME}, {S_MUTE_BG, S_H_MUTE_BG, HELP_ON_RESUME},
+    {S_VOLUME, S_H_VOLUME, HELP_ON_RESUME}, {S_MUTE_BG, S_H_MUTE_BG, HELP_ON_RESUME},
     {S_UI_SOUNDS, S_H_UI_SOUNDS, HELP_NOW}, {S_CONSOLE_LANG, S_H_CONSOLE_LANG, HELP_NEXT_START},
     {S_WIDESCREEN, S_H_WIDESCREEN, HELP_NEXT_START}, {S_P480, S_H_VMODE, HELP_NEXT_START},
     {S_P720, S_H_VMODE, HELP_NEXT_START}, {S_I1080, S_H_VMODE, HELP_NEXT_START},
@@ -2259,7 +2274,7 @@ static const struct {
     {S_UI_LANG, S_H_UI_LANG, HELP_NOW}, {S_COVERS_ONLINE, S_H_COVERS, HELP_NOW},
     {S_BACKGROUND, S_H_BACKGROUND, HELP_NOW}, {S_TRANSITIONS, S_H_TRANSITIONS, HELP_NOW},
     {S_UI_43, S_H_UI43, HELP_NOW}, {S_CHECK_UPDATES, S_H_CHECK_UPDATES, HELP_NOW},
-    {S_SHOW_HIDDEN, S_H_SHOW_HIDDEN, HELP_NOW}, {S_CLOCK_12H, S_H_CLOCK12, HELP_NOW},
+    {S_HIDDEN_MODE, S_H_HIDDEN_MODE, HELP_NOW}, {S_CLOCK_12H, S_H_CLOCK12, HELP_NOW},
     {S_FAV_FIRST, S_H_FAV_FIRST, HELP_NOW}, {S_LAST_FIRST, S_H_LAST_FIRST, HELP_NOW},
     {S_ARCADE_LAST, S_H_ARCADE_LAST, HELP_NOW},
     {S_QUIT_MODE, S_H_QUIT_MODE, HELP_NOW}, {S_QUIT_CONFIRM, S_H_QUIT_CONFIRM, HELP_NOW},
@@ -2507,6 +2522,34 @@ void opt_bool(List *l, enum UiStr label, const char *key, bool def, bool flag_st
         cfg_set(c, key, on ? "0" : "1");
     } else {
         cfg_set(c, key, on ? "0" : "1");
+    }
+}
+
+/* Two settings in a row of three: ui.showhidden, and ui.hiddencount for when
+ * it's off, which stays as it was while they show: where L3 + R3 goes back */
+enum HiddenMode hidden_mode(void)
+{
+    return cfg_bool(&D.global, "ui.showhidden", false)   ? HIDDEN_SHOW
+           : cfg_bool(&D.global, "ui.hiddencount", true) ? HIDDEN_COUNT
+                                                         : HIDDEN_ALL;
+}
+
+void opt_hidden(List *l)
+{
+    const enum UiStr names[] = {[HIDDEN_SHOW] = S_HIDDEN_SHOW, [HIDDEN_COUNT] = S_HIDDEN_PARTIAL, [HIDDEN_ALL] = S_HIDDEN_ALL};
+    const int now = hidden_mode();
+    int delta = 0;
+    if (list_row(l, T(S_HIDDEN_MODE), T(names[now]), &delta)) {
+        delta = 1;
+    }
+    opt_help(l, S_HIDDEN_MODE);
+    if (!delta) {
+        return;
+    }
+    const int mode = (now + delta + 3) % 3;
+    cfg_set_bool(&D.global, "ui.showhidden", mode == HIDDEN_SHOW);
+    if (mode != HIDDEN_SHOW) {
+        cfg_set_bool(&D.global, "ui.hiddencount", mode == HIDDEN_COUNT);
     }
 }
 
@@ -3622,7 +3665,8 @@ static void scr_games(void)
 {
     const float W = ui_w(), H = ui_h();
     /* hidden games left out here only (the rest of the dashboard sees them all) */
-    lib_show_hidden(cfg_bool(&D.global, "ui.showhidden", false));
+    const enum HiddenMode hmode = hidden_mode();
+    lib_show_hidden(hmode == HIDDEN_SHOW);
     static LibGame *vis[MAX_SHOWN];
     const int total = lib_count();
     int n = dash_find_list(vis, MAX_SHOWN);
@@ -3637,8 +3681,9 @@ static void scr_games(void)
     } else {
         snprintf(sub, sizeof(sub), "%d", total);
     }
-    /* the games hidden and left out: how many (Search shows them again) */
-    const int nhid = cfg_bool(&D.global, "ui.showhidden", false) ? 0 : lib_hidden_count();
+    /* the games hidden and left out: how many (Search shows them again), or
+     * not a word of them */
+    const int nhid = hmode == HIDDEN_COUNT ? lib_hidden_count() : 0;
     if (nhid) {
         char hid[64];
         snprintf(hid, sizeof(hid), T(S_N_HIDDEN), nhid);
@@ -3665,17 +3710,20 @@ static void scr_games(void)
         vis[0] = disc;
         n++;
     }
-    if (D.in.ls || D.in.rs) {
-        /* the hidden games shown or left out, without the search (#516) */
-        const bool show = !cfg_bool(&D.global, "ui.showhidden", false);
+    if (D.in.sticks) {
+        /* the hidden games shown, or left out as they were, without the
+         * search (#516); both sticks, as one alone is clicked by accident
+         * (#957) */
+        const bool show = hmode != HIDDEN_SHOW;
         cfg_set_bool(&D.global, "ui.showhidden", show);
         cfg_save(&D.global);
         dash_toast(T(show ? S_HIDDEN_SHOWN : S_HIDDEN_LEFT_OUT));
     }
     if (!total && !disc) {
         /* (every game hidden: not "no games yet", Search shows them) */
-        ui_text(W / 2, H * 0.45f, lib_scanning() ? T(S_SCANNING) : nhid ? T(S_ALL_HIDDEN) : T(S_NO_GAMES), 26,
-                UI_FONT_REGULAR, UI_WHITE, UI_ALIGN_CENTER);
+        const char *msg = lib_scanning() ? T(S_SCANNING) : nhid ? T(S_ALL_HIDDEN) : T(S_NO_GAMES);
+        const float mw = ui_text_width(msg, 26, UI_FONT_REGULAR), room = W - 80;    /* (narrow in 4:3) */
+        ui_text(W / 2, H * 0.45f, msg, mw > room ? 26 * room / mw : 26, UI_FONT_REGULAR, UI_WHITE, UI_ALIGN_CENTER);
         if (D.in.back) {
             dash_pop();
         }
@@ -4806,7 +4854,7 @@ static void scr_game(void)
     if (!disc && list_row(&l, T(g->hidden ? S_UNHIDE_GAME : S_HIDE_GAME), NULL, NULL)) {
         lib_set_hidden(g, !g->hidden);
         dash_toast(T(g->hidden ? S_GAME_HIDDEN : S_GAME_SHOWN));    /* and where to see it again */
-        if (g->hidden && !cfg_bool(&D.global, "ui.showhidden", false)) {
+        if (g->hidden && hidden_mode() != HIDDEN_SHOW) {
             ui_unclip();    /* (the list's, list_end left out) */
             dash_pop();     /* gone from the Games screen */
             return;
@@ -5531,26 +5579,24 @@ static void scr_ingame(void)
      * or the two (#587) */
     const char *qm = cfg_get(&D.global, "ui.quit");
     const bool close = qm && !strcmp(qm, "exit"), both = qm && !strcmp(qm, "both");
-    List l;
-    const float lw = 520;
-    /* its rows in sight, the quit ones among them */
-    const bool card = xd_is_arcade(&D.cur->g) && nc_card_present();
+    const bool arcade = xd_is_arcade(&D.cur->g), card = arcade && nc_card_present();
     /* Test and Service together once the game is in its test mode (its
      * input tests end that way only) */
-    const bool cab2 = xd_is_arcade(&D.cur->g) && (nc_chihiro_test_run() || nc_jvs_test_pressed());
+    const bool cab2 = arcade && (nc_chihiro_test_run() || nc_jvs_test_pressed());
+    /* its box as tall as its options, all of them in sight, in the middle of
+     * what the header and the hints leave */
+    int n = 6 + both + (arcade ? 2 : 0) + card + cab2;
 #ifdef __ANDROID__
-    const float rh =    /* (a row more: the touch controls) */
-        fminf(56, floorf((H - 236) / ((both ? 8 : 7) + (xd_is_arcade(&D.cur->g) ? 2 : 0) + card + cab2 + 1)));
-#else
-    const float rh =
-        fminf(56, floorf((H - 236) / ((both ? 8 : 7) + (xd_is_arcade(&D.cur->g) ? 2 : 0) + card + cab2)));
+    n++;    /* the touch controls */
 #endif
-    list_begin(&l, (W - lw) / 2, 140, lw, H - 236, rh);
+    const float lw = 520, room = H - 236, rh = fminf(56, floorf(room / (float)n)), h = rh * (float)n;
+    List l;
+    list_begin(&l, (W - lw) / 2, 140 + floorf((room - h) / 2), lw, h, rh);
     if (list_row(&l, T(S_RESUME), NULL, NULL)) {
         g_ig_result = DASH_INGAME_RESUME;
         g_ig_done = true;
     }
-    if (xd_is_arcade(&D.cur->g)) {
+    if (arcade) {
         /* the cabinet's own buttons: the operator's menu, a service credit */
         if (list_row(&l, T(S_ARC_TEST), NULL, NULL)) {
             g_ig_result = DASH_INGAME_TEST;

@@ -1,7 +1,7 @@
 /*
  * A draw's triangles as strips (pb/strips.h): the triangles a GPU makes of
- * them with primitive restart, in order and corner for corner, against the
- * ones the draw has by itself.
+ * them with primitive restart, or of all of them sewn into one, in order and
+ * corner for corner, against the ones the draw has by itself.
  */
 #include <string.h>
 
@@ -53,6 +53,39 @@ static uint32_t strips(const uint32_t *v, uint32_t n, uint32_t (*t)[3])
     return k;
 }
 
+/* the triangles with an area, as the GPU has pixels of them alone */
+static uint32_t solid(uint32_t (*t)[3], uint32_t n)
+{
+    uint32_t k = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        if (t[i][0] != t[i][1] && t[i][1] != t[i][2] && t[i][0] != t[i][2]) {
+            memmove(t[k++], t[i], sizeof(t[0]));
+        }
+    }
+    return k;
+}
+
+/* strips with separators sewn into one: the same triangles with an area */
+static void sewn(const uint32_t *v, uint32_t n, uint32_t lo)
+{
+    static uint32_t a[1024][3], b[2048][3], w[2048];
+    static uint16_t o[2048];
+    uint32_t seps = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        seps += v[i] == HLE_STRIP_SEP;
+    }
+    memset(o, 0xAB, sizeof(o));
+    const uint32_t m = hle_strips_sew(v, n, lo, o);
+    HT_CHECK(m <= n + 2 * seps);
+    HT_EQ_U32(o[m], 0xABABu);
+    for (uint32_t i = 0; i < m; i++) {
+        w[i] = o[i] + lo;
+    }
+    const uint32_t ta = solid(a, strips(v, n, a)), tb = solid(b, own(6, w, m, b));
+    HT_EQ_INT(tb, ta);
+    HT_CHECK(!memcmp(a, b, ta * sizeof(a[0])));
+}
+
 static void each_kind(void)
 {
     static uint32_t in[N], out[8 * N], a[4 * N][3], b[4 * N][3];
@@ -77,6 +110,7 @@ static void each_kind(void)
             HT_EQ_INT(strips(out, m, b), ta);
             HT_CHECK(!memcmp(a, b, ta * sizeof(a[0])));
             HT_EQ_U32(out[m - 1], in[n - 1]);       /* the last vertex, for the current attributes */
+            sewn(out, m, 1000);
         }
     }
 }
@@ -99,11 +133,31 @@ static void one_after_another(void)
     }
     HT_EQ_INT(strips(all, n, b), ta);
     HT_CHECK(!memcmp(a, b, ta * sizeof(a[0])));
+    sewn(all, n, 1);
+}
+
+/* strips of any length sewn, of a corner or two and none at all among them */
+static void any_lengths(void)
+{
+    static uint32_t v[600];
+    uint32_t seed = 1;
+    for (unsigned r = 0; r < 2000; r++) {
+        uint32_t n = 0, at = 7;
+        for (unsigned s = 0; s < 40; s++) {
+            seed = seed * 1103515245u + 12345u;
+            for (uint32_t len = (seed >> 16) % 9; len--;) {
+                v[n++] = at++;
+            }
+            v[n++] = HLE_STRIP_SEP;
+        }
+        sewn(v, n - (r & 1), 7);
+    }
 }
 
 int main(void)
 {
     HT_RUN(each_kind);
     HT_RUN(one_after_another);
+    HT_RUN(any_lengths);
     HT_DONE();
 }

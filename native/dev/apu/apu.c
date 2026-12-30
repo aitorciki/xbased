@@ -730,22 +730,17 @@ static void *mcpx_apu_frame_thread(void *arg)
     return NULL;
 }
 
-/* The 3D voices' HRTF filters on or off (the hrtf= option, the audio
- * settings): the voices read it every frame, so it applies at once (#374). */
-void nc_apu_set_hrtf(bool on)
-{
-    __atomic_store_n(&g_apu_config.hrtf, on, __ATOMIC_RELAXED);
-}
-
 /* The app's audio settings: the defaults above; NC_APU_DSP=1 runs the GP and
- * EP frames to completion, NC_APU_HRTF=0 turns the 3D voices' filters off,
- * NC_APU_WORKERS=n sets the voice workers (0: by the CPU count),
+ * EP frames to completion, NC_APU_HRTF=0 (or the ini's debug.hrtf=0) turns
+ * the 3D voices' filters off, NC_APU_WORKERS=n sets the voice workers (0: by
+ * the CPU count),
  * NC_APU_TRAP_PARK=1 stops the frames while the FE is trapped, as they did
  * before (an A/B switch). */
 static void config_init(void)
 {
     g_apu_config.use_dsp = getenv_int_clamped("NC_APU_DSP", 0, 1, g_apu_config.use_dsp);
-    g_apu_config.hrtf = getenv_int_clamped("NC_APU_HRTF", 0, 1, g_apu_config.hrtf);
+    const char *h = nc_debug_get("hrtf");
+    g_apu_config.hrtf = getenv_int_clamped("NC_APU_HRTF", 0, 1, h ? atoi(h) != 0 : g_apu_config.hrtf);
     g_apu_config.num_workers = getenv_int_clamped("NC_APU_WORKERS", 0, 64, g_apu_config.num_workers);
     g_trap_park = getenv_int_clamped("NC_APU_TRAP_PARK", 0, 1, 0);
 }
@@ -894,9 +889,9 @@ void nc_dev_apu_end(void)
     g_apu_fifo_min = INT_MAX;
     g_apu_fifo_max = 0;
     g_trap_park = false;
-    /* the options' defaults: a run's NC_APU_* and hrtf= are its own */
+    /* the options' defaults: a run's NC_APU_* and debug.hrtf are its own */
     g_apu_config.use_dsp = false;
-    __atomic_store_n(&g_apu_config.hrtf, true, __ATOMIC_RELAXED);
+    g_apu_config.hrtf = true;
     g_apu_config.num_workers = 0;
     g_held_ns = 0;
     g_held_counted = 0;

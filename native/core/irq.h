@@ -26,6 +26,10 @@ bool nc_irq_cpu_thread(void);
 void nc_irq_set(unsigned line, bool level);
 /* Bit n set: line n asserted. */
 uint32_t nc_irq_lines(void);
+/* Called as a line the guest takes interrupts from rises, on the thread that
+ * raised it (native/hle/dirty.c: a wait of the guest's CPU in the HLE looks
+ * at the lines); NULL: nobody. */
+extern void (*nc_irq_rise_hook)(void);
 /* The longest a line stayed up before the guest took it (ns), since the last
  * reset. */
 uint64_t nc_irq_latency_max(unsigned line, bool reset);
@@ -67,6 +71,11 @@ void nc_irq_tick(void);
 uint32_t nc_irq_spin_enter(const uint32_t *pa, int n);
 void nc_irq_spin_leave(void);
 uint32_t nc_irq_spin_wait(uint64_t deadline_ns, uint64_t max_ns, uint32_t writes, bool *written);
+/* The time spent in those waits so far, the one on now included (host ns;
+ * any thread): what the guest CPU hadn't anything to do in. */
+uint64_t nc_irq_idle_ns(void);
+/* It is in one now, or was until the interrupt it handles (any thread). */
+bool nc_irq_idling(void);
 /* A device wrote guest RAM at physical [pa, pa + len) (hle dirty tracking):
  * ends a spin-wait's wait on a word there */
 void nc_irq_ram_written(uint32_t pa, uint32_t len);

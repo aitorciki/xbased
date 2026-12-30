@@ -11,6 +11,7 @@
 #ifndef HW_XBOX_HLE_SHADER_FF_H
 #define HW_XBOX_HLE_SHADER_FF_H
 
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -125,13 +126,21 @@ typedef struct HleFfPush {
     "  vec4 fog;\n  uint psc[20];\n  vec4 scr;\n  uvec4 bump;\n"
 #define HLE_PUSH_GLSL \
     "layout(push_constant, std430) uniform Push {\n" HLE_PUSH_MEMBERS_GLSL "} pc;\n"
-/* The same block where the push constants are smaller (128 bytes, Vulkan's minimum):
- * a storage buffer, std430 as well (vk/draw.c, set 3) */
+/* The same block, std430 as well, where the push constants are smaller (128
+ * bytes, Vulkan's minimum): in a buffer (vk/draw.c, set 3), a uniform one where
+ * the device takes that layout there. A phone's GPU has the words of a uniform
+ * buffer in its registers from the start of the draw, as push constants, and
+ * reads a storage buffer's from memory at each pixel: a full-screen picture
+ * took Qualcomm's own driver a tenth to a quarter less. */
+#define HLE_PUSH_UBO_GLSL \
+    "#extension GL_EXT_scalar_block_layout : require\n" \
+    "layout(set = 3, binding = 0, std430) uniform Push {\n" HLE_PUSH_MEMBERS_GLSL "} pc;\n"
 #define HLE_PUSH_SSBO_GLSL \
     "layout(set = 3, binding = 0, std430) readonly buffer Push {\n" HLE_PUSH_MEMBERS_GLSL "} pc;\n"
 
-/* The block in a storage buffer (set by the back end before any shader is made) */
-extern bool g_hle_push_ssbo;
+/* Where the block is (set by the back end before any shader is made) */
+typedef enum { HLE_PUSH_CONSTANTS, HLE_PUSH_UNIFORM, HLE_PUSH_STORAGE } HlePushIn;
+extern HlePushIn g_hle_push_in;
 
 /* A linear texture is addressed by texel within its own size (its image
  * rect), clamped, bordered or wrapped at its edges. One sampled from a larger
@@ -165,7 +174,7 @@ extern bool g_hle_push_ssbo;
     "}\n" \
     "vec2 nvrect(vec2 uv, float e) { return nvrectr(uv, floatBitsToUint(pc.fog.w), e); }\n"
 
-/* Mali (vk/quirks.h HLE_QUIRK_Z_EQ_W, set with g_hle_push_ssbo): a clip-space
+/* Mali (vk/quirks.h HLE_QUIRK_Z_EQ_W, set with g_hle_push_in): a clip-space
  * z equal to w corrupts the depth buffer (PPSSPP's EQUAL_WZ_CORRUPTS_DEPTH,
  * ARMSX2): the vertex shaders end by moving such a vertex a hair inside. */
 extern bool g_hle_glsl_zw;
@@ -212,9 +221,22 @@ extern bool g_hle_glsl_fognan;
 extern bool g_hle_glsl_mulz_min;
 const char *hle_mulz_glsl(void);
 
+/* The interpreters' pixel stage (uber.c): its registers an array and its
+ * colours 16-bit floats, for a GPU that indexes its own registers and runs
+ * more pixels at once the fewer a shader takes (HLE_QUIRK_REG_ARRAYS). Else a
+ * variable each, picked by a switch. */
+extern bool g_hle_glsl_regs;
+
+/* ... and it reads all their vertex stage gives, used or not, for a driver that
+ * keeps each stage it compiled by itself and compiles the vertex one again for
+ * every set of its outputs the other reads (D3D12's: 1.1 to 1.8 s each on the
+ * Xbox Series X). */
+extern bool g_hle_glsl_allin;
+
 static inline const char *hle_push_glsl(void)
 {
-    return g_hle_push_ssbo ? HLE_PUSH_SSBO_GLSL : HLE_PUSH_GLSL;
+    return g_hle_push_in == HLE_PUSH_UNIFORM ? HLE_PUSH_UBO_GLSL :
+           g_hle_push_in == HLE_PUSH_STORAGE ? HLE_PUSH_SSBO_GLSL : HLE_PUSH_GLSL;
 }
 
 /* W-buffering (D3DRS_ZENABLE = D3DZB_USEW, NV2A z_perspective): the stored
@@ -261,6 +283,22 @@ static inline const char *hle_push_glsl(void)
     "    { precise float zq = " d " * uintBitsToFloat(0x33800000u);\n" \
     "      precise float zr = zq + uintBitsToFloat(max(floatBitsToUint(zq), 0x0C000000u) - 0x0C000000u);\n" \
     "      " out " = bitCount(uint(" d ")) == 1u ? uintBitsToFloat(floatBitsToUint(zr) + 1u) : zr; }\n"
+/* The pixel's depth at a 24-bit buffer's steps, `zo` of them on (a game's
+ * offset), where the host's image is a float one: to the nearest, as a GPU
+ * with such a buffer converts it (an RTX 4080's, measured). A draw whose
+ * depths go upside down through the clip volume (HLE_ZCLIP_INV_GLSL) comes
+ * out up to half a 2^-24 off. Until 1.4.10 the cut took the whole part, and
+ * near the eye such a draw landed a step under another at its own depth:
+ * NFL 2K3's scoreboard has its box drawn that way and its names, score and
+ * clock the plain one, LESSEQUAL, and on AMD's cards they were gone. */
+#define HLE_D24_CUT_GLSL(zo) \
+    "    float zd = clamp(roundEven(gl_FragCoord.z * 16777215.0 + " zo "), 0.0, 16777215.0);\n" \
+    HLE_D24_STEP_GLSL("zd", "gl_FragDepth")
+/* The CPU's */
+static inline float hle_d24_cut(float z, double zo)
+{
+    return (float)(fmin(fmax(rint((double)z * 16777215.0 + zo), 0.0), 16777215.0) / 16777215.0);
+}
 /* The clip z `out` whose division by w gives zn back: zn * w alone rounds,
  * and so does the rasterizer's division, and near the far plane a float
  * step is the 24-bit buffer's own step, so a depth could land a step or
@@ -678,9 +716,10 @@ static inline float hle_scr_place(float v, float w)
  * of gB's; gW the second places' weights, 0 along an axis no stage is read on
  * the console's grid; gOn: one is, along each (the same over a draw): the
  * places to be run. e: a console pixel's steps, in texels, squared. */
-#define HLE_2D_GLSL HLE_2D_GLSL_("vec2 gU[4], gX[4], gY[4];\nvec4 gP[4];\nfloat gL[4];\nbool gG[4];\n", "[s]")
-#define HLE_2D1_GLSL HLE_2D_GLSL_("vec2 gU, gX, gY;\nvec4 gP;\nfloat gL;\nbool gG;\n", "")
-#define HLE_2D_GLSL_(vars, ix) \
+#define HLE_2D_GLSL HLE_2D_GLSL_("vec2 gU[4], gX[4], gY[4];\nvec4 gP[4];\nfloat gL[4];\nbool gG[4];\n", "[s]", "")
+/* (gBig: a piece the interpreters read as a stretched one, whatever it reads) */
+#define HLE_2D1_GLSL HLE_2D_GLSL_("vec2 gU, gX, gY;\nvec4 gP;\nfloat gL;\nbool gG, gBig = false;\n", "", " || gBig")
+#define HLE_2D_GLSL_(vars, ix, big) \
     "layout(location = 22) noperspective in vec2 vSnap;\n" \
     "layout(location = 23) noperspective in vec3 vKey;\n" \
     vars \
@@ -731,7 +770,7 @@ static inline float hle_scr_place(float v, float w)
     "    return;\n" \
     "  }\n" \
     "  float n = min(e.x, e.y);\n" \
-    "  bvec2 c = greaterThanEqual(e, vec2(n > 1.5625 ? 1.0e30 : near && (pc.tex[s] & 0x10000000u) != 0u ? 1.0e-30 : 0.5625));\n" \
+    "  bvec2 c = greaterThanEqual(e, vec2(n > 1.5625" big " ? 1.0e30 : near && (pc.tex[s] & 0x10000000u) != 0u ? 1.0e-30 : 0.5625));\n" \
     "  gG" ix " = c.x || c.y; gF = gF && !(near && gG" ix ");\n" \
     "  gL" ix " = 0.5 * log2(max(max(e.x, e.y), 1.0e-20) / (r * r));\n" \
     "  vec2 h = 0.5 * r * inversesqrt(max(e, vec2(1.0))), m = clamp(vec2(0.0), gC + h, gD - h);\n" \

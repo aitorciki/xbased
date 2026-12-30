@@ -332,6 +332,13 @@ bool cfg_shaders_migrate(Config *c)
         cfg_unset(c, "precision");
         had = true;
     }
+    /* HRTF filtering's switch (1.2.2 to 1.4.10, #374): the console's sound
+     * chip does it and games count on it, so it's on whatever was chosen, and
+     * only a debug.hrtf=0 written in the file takes it out (#958) */
+    if (cfg_get(c, "hrtf")) {
+        cfg_unset(c, "hrtf");
+        had = true;
+    }
     /* the asynchronous shaders' switch (asyncpipe) as the mode it was: on, "async";
      * off, the default one */
     const char *a = cfg_get(c, "asyncpipe");

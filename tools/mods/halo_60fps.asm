@@ -1,4 +1,5 @@
-; Halo (4D530004.9) 60 fps: objects and first-person arms drawn between ticks.
+; Halo (4D530004.9) 60 fps: objects and first-person arms drawn between ticks,
+; with what cutscenes need.
 ; Lives in the header page, over the logo bitmap (only the dashboard shows it)
 ; and past the headers (sizeof_headers 0xCC8 -> 0x1000).
 ;
@@ -16,6 +17,26 @@
 ;   the pose and the render camera, 0xA3600). At that call the pose of the
 ;   last tick (LAST) blends into the current one: quaternions (sign-matched,
 ;   normalized), translations and scales; the pose comes back after the call.
+;
+; For the cutscenes:
+; - An object's centre (+0x50) blends with it. camera_set_relative places the
+;   camera from that point (0x120B00): left at the tick's, the camera moved 30
+;   times a second beside an object drawn at 60, and the object shook in the
+;   picture (the lifepod leaving the Autumn, a10; its landing, a30).
+; - Fast objects blend. One that moved more than 4 units in a tick was taken
+;   for teleported; now also not when it moved about as far the tick before.
+; - A cut (camera_set with no time) shows the tick as it is: an object placed
+;   anew for the next shot was drawn once halfway from its place in the last.
+; - The scripted camera shake (0x10D070) takes new random numbers and counts
+;   its time each frame; the chapter titles (0x11A3A0) count theirs. A frame
+;   without a tick still finds the last count of ticks (game time +0x10, only
+;   written with a tick): both ran twice as fast. Such a frame now has the
+;   shake of the tick and counts nothing.
+; - The HUD's hit direction markers (0x10C780) and the scripts' objective text
+;   (0xDFB29) count that way too: they read "ran" here instead. The reticle's
+;   warnings (0xDD7F9, 0xDD9D5) are left flashing twice as fast on purpose:
+;   they catch the eye better.
+; - The mouths (halo_mouth.asm): the sound code moves each a step a frame.
 BITS 32
 ORG 0x10A14
 
@@ -28,6 +49,11 @@ TICK_FN     equ 0x109760        ; one game tick
 TIMEUPD_FN  equ 0xFA920         ; game_time_update(float dt)
 WAIT_FN     equ 0xBB060         ; after the frame (vblank bookkeeping)
 FP_MATRICES equ 0xA3600         ; node matrices from a pose: stdcall (out, pose, up)
+OBSERVER_FN equ 0x11DD30        ; observer_update(float dt)
+SHAKE_FN    equ 0x10D070        ; ax the local player: stdcall (out matrix)
+TITLES_FN   equ 0x11A3A0        ; draws the chapter titles
+CAM_TIME    equ 0x2331E0        ; the script camera's time left (s)
+RNG         equ 0x2E364C        ; the random generator's state
 
 FP_SIZE     equ 0x1EA0          ; +8 weapon, +0x8C the pose: 64 orientations
 FP_POSE     equ 0x8C            ; (quaternion, translation, scale: 32 bytes)
@@ -42,14 +68,17 @@ FPT         equ 0x10            ; each player's tick at its last new pose
 FPW         equ 0x20            ; ... its weapon then
 FPR         equ 0x30            ; ... poses kept (bytes, up to 2: LAST is valid)
 TAB         equ 0x40            ; per object index, 16 bytes: +0 object, +4 salt,
-TABSZ       equ 2048 * 16       ; +6 bytes (position + nodes, 0: none), +8 offset
-AREA        equ 0x3C000         ; in PREV / CUR, +12 written
+TABSZ       equ 2048 * 16       ; +6 bytes (0: none), +8 offset in PREV / CUR in
+AREA        equ 0x3C000         ; dwords, +10 written, +12 how far it moved the
+                                ; tick before (squared)
 PREV        equ TAB + TABSZ
 CUR         equ PREV + AREA
 FPA         equ CUR + AREA      ; per player: LAST, the last tick's pose (NEW)
 SAVE        equ FPA + 8 * POSE_BYTES ; the pose while blended
 BUFSZ       equ SAVE + POSE_BYTES
-; object: +0x0C position, +0x1A0 node matrices' size (bytes), +0x1A2 their offset
+; object: +0x0C position, +0x50 centre, +0x1A0 node matrices' size (bytes),
+; +0x1A2 their offset; PREV / CUR hold them in that order
+HEAD        equ 24              ; position and centre
 
 ; ---- the call of the tick (0xFAB11)
 pre_tick:
@@ -60,22 +89,27 @@ pre_tick:
     push BUFSZ
     call dword [MM_ALLOC]
     test eax, eax
-    jnz .got
-    inc eax                     ; 1: no memory, off
-    jmp .keep
-.got:
-    mov edi, eax
+    jz .done                    ; no room yet: the next tick asks again
+    mov edi, eax                ; (as the 120 fps mod)
     mov ecx, PREV / 4
     push eax
     xor eax, eax
     rep stosd
     pop eax
-.keep:
     mov [buf], eax
     mov ebp, eax
 .have:
-    cmp ebp, 1
-    je .done
+    call objects                ; how far each moved in the last tick, while
+.moved:                         ; PREV is still the one before
+    fldz
+    call check
+    jnz .none
+    fstp st0
+    call dist2
+.none:
+    fstp dword [edi+12]
+    call step
+    jnz .moved
     call objects
     xor edx, edx
 .loop:
@@ -87,31 +121,25 @@ pre_tick:
     mov ebx, [esi+8]
     mov [edi], ebx
     movzx eax, word [ebx+0x1A0]
-    add eax, 12
+    add eax, HEAD
     push eax
     add eax, edx
     cmp eax, AREA
     pop eax
     ja .next
     mov [edi+6], ax
-    mov [edi+8], edx
+    push edx
+    shr edx, 2
+    mov [edi+8], dx
+    pop edx
     pushad
     lea edi, [ebp+PREV+edx]
-    lea esi, [ebx+0x0C]
-    movsd
-    movsd
-    movsd
-    movsx esi, word [ebx+0x1A2]
-    add esi, ebx
-    lea ecx, [eax-12]
-    shr ecx, 2
-    rep movsd
+    mov eax, save
+    call walk
     popad
     add edx, eax
 .next:
-    add esi, 12
-    add edi, 16
-    dec ecx
+    call step
     jnz .loop
 .done:
     popad
@@ -119,8 +147,19 @@ pre_tick:
 
 ; ---- the call of game_time_update in the main loop (0xBD8A1)
 after_ticks:
-    push dword [esp+4]
+    mov eax, [GAME_TIME]
+    push dword [eax+0x0C]
+    push dword [esp+8]
     call TIMEUPD_FN
+    mov eax, [GAME_TIME]
+    pop edx
+    cmp edx, [eax+0x0C]
+    sete [idle]                 ; no tick ran for this frame
+    mov edx, [eax+0x10]
+    jne .ran
+    xor edx, edx
+.ran:
+    mov [ran], dx               ; the frame's ticks, 0 when there were none
     pushad
     call interp
     popad
@@ -157,12 +196,118 @@ fp_pose:
     popad
     ret 12
 
+; ---- the observer's call at the end of a script's camera_set (0x120FAA)
+cut_mark:
+    cmp dword [CAM_TIME], 0
+    jne .go
+    mov byte [cut], 1
+.go:
+    jmp OBSERVER_FN
+
+; ---- the call of the camera shake in the render (0xBC30F)
+shake:
+    movsx ecx, ax
+    lea ecx, [seeds+ecx*4]
+    mov edx, [RNG]
+    cmp byte [idle], 0
+    jne .again
+    mov [ecx], edx              ; the numbers the tick's shake is made of
+    jmp SHAKE_FN
+.again:
+    push edx
+    mov edx, [ecx]
+    mov [RNG], edx
+    push dword [esp+8]
+    push SHAKE_FN
+    call no_ticks
+    pop dword [RNG]
+    ret 4
+
+; ---- the call of the chapter titles in the render (0x5D3CF)
+titles:
+    cmp byte [idle], 0
+    je TITLES_FN
+    push TITLES_FN
+    call no_ticks
+    ret
+
+; [esp+4], called with no ticks counted for the frame (eax and the stack
+; after it as they are)
+no_ticks:
+    pop dword [ret_to]
+    pop edx
+    mov ecx, [GAME_TIME]
+    push word [ecx+0x10]
+    pop word [count]
+    mov word [ecx+0x10], 0
+    call edx
+    mov ecx, [GAME_TIME]
+    push word [count]
+    pop word [ecx+0x10]
+    jmp [ret_to]
+
 ; the object headers: ecx of them at esi, the table at edi
 objects:
     mov eax, [OBJ_ARRAY]
     movzx ecx, word [eax+0x20]
     mov esi, [eax+0x34]
     lea edi, [ebp+TAB]
+    ret
+
+; the next of them: ZF set after the last
+step:
+    add esi, 12
+    add edi, 16
+    dec ecx
+    ret
+
+; how far the object moved from PREV (squared): its centre, which moves with
+; an animation of its root too
+dist2:
+    lea eax, [ebp+PREV+edx]
+    fld dword [ebx+0x50]
+    fsub dword [eax+12]
+    fmul st0, st0
+    fld dword [ebx+0x54]
+    fsub dword [eax+16]
+    fmul st0, st0
+    faddp st1, st0
+    fld dword [ebx+0x58]
+    fsub dword [eax+20]
+    fmul st0, st0
+    faddp st1, st0
+    ret
+
+; eax (save, load or lerp) for each part of object ebx: ecx floats at edx
+walk:
+    lea edx, [ebx+0x0C]
+    push 3
+    pop ecx
+    call eax
+    lea edx, [ebx+0x50]
+    mov cl, 3
+    call eax
+    movsx edx, word [ebx+0x1A2]
+    add edx, ebx
+    movzx ecx, word [ebx+0x1A0]
+    shr ecx, 2
+    jz .ret
+    jmp eax
+.ret:
+    ret
+
+; the object to edi
+save:
+    mov esi, edx
+    rep movsd
+    ret
+
+; edi to the object
+load:
+    mov esi, edi
+    mov edi, edx
+    rep movsd
+    mov edi, esi
     ret
 
 interp:
@@ -181,6 +326,12 @@ interp:
     fsubp st1, st0
     fld1
     faddp st1, st0
+    cmp byte [cut], 0
+    je .shot
+    mov byte [cut], 0           ; a new shot: the tick as it is
+    fstp st0
+    fld1
+.shot:
     fst dword [ebp+TVAL]
     fld1
     fcompp
@@ -191,50 +342,36 @@ interp:
 .loop:
     call check
     jnz .next
-    lea eax, [ebp+PREV+edx]     ; moved more than 4 units in a tick: no blend
-    fld dword [ebx+0x0C]
-    fsub dword [eax]
-    fmul st0, st0
-    fld dword [ebx+0x10]
-    fsub dword [eax+4]
-    fmul st0, st0
-    faddp st1, st0
-    fld dword [ebx+0x14]
-    fsub dword [eax+8]
-    fmul st0, st0
-    faddp st1, st0
-    fcomp dword [c_jump2]
+    call dist2                  ; more than 4 units in a tick, and more than
+    fld dword [edi+12]          ; one and a half times the tick before: it was
+    fmul dword [c_faster2]      ; put there, no blend
+    fld dword [c_jump2]
+    fcomi st0, st1
+    fcmovb st0, st1
+    fstp st1
+    fcompp
     fnstsw ax
     sahf
-    ja .next
+    jb .next
     jp .next
-    mov byte [edi+12], 1
+    mov byte [edi+10], 1
     mov byte [ebp+WRITTEN], 1
     pushad
     lea esi, [ebp+PREV+edx]
     lea edi, [ebp+CUR+edx]
-    lea edx, [ebx+0x0C]
-    push 3
-    pop ecx
-    call lerp
-    movsx edx, word [ebx+0x1A2]
-    add edx, ebx
-    movzx ecx, word [ebx+0x1A0]
-    shr ecx, 2
-    jz .none
-    call lerp
-.none:
+    mov eax, lerp
+    call walk
     popad
 .next:
-    add esi, 12
-    add edi, 16
-    dec ecx
+    call step
     jnz .loop
 .ret:
     ret
 
 ; ecx floats at edx: CUR (edi) = them, then PREV (esi) + (them - PREV) * t
 lerp:
+    push eax
+.f:
     mov eax, [edx]
     mov [edi], eax
     fld dword [edx]
@@ -246,7 +383,8 @@ lerp:
     add edi, 4
     add edx, 4
     dec ecx
-    jnz lerp
+    jnz .f
+    pop eax
     ret
 
 ; CUR back where interp wrote; ebp = buf on return
@@ -259,27 +397,18 @@ restore:
     mov byte [ebp+WRITTEN], 0
     call objects
 .loop:
-    cmp byte [edi+12], 0
+    cmp byte [edi+10], 0
     je .next
-    mov byte [edi+12], 0
+    mov byte [edi+10], 0
     call check
     jnz .next
     pushad
-    lea esi, [ebp+CUR+edx]
-    lea edi, [ebx+0x0C]
-    movsd
-    movsd
-    movsd
-    movsx edi, word [ebx+0x1A2]
-    add edi, ebx
-    lea ecx, [eax-12]
-    shr ecx, 2
-    rep movsd
+    lea edi, [ebp+CUR+edx]
+    mov eax, load
+    call walk
     popad
 .next:
-    add esi, 12
-    add edi, 16
-    dec ecx
+    call step
     jnz .loop
 .ret:
     ret
@@ -297,10 +426,11 @@ check:
     cmp ebx, [edi]
     jne .ret
     movzx edx, word [ebx+0x1A0]
-    add edx, 12
+    add edx, HEAD
     cmp edx, eax
     jne .ret
-    mov edx, [edi+8]
+    movzx edx, word [edi+8]
+    shl edx, 2
     cmp eax, eax
 .ret:
     ret
@@ -451,4 +581,11 @@ qlen:
 c_30:    dd 30.0
 c_decay: dd 0.99
 c_jump2: dd 16.0
-buf:     dd 0                   ; the buffer (0: not yet, 1: none)
+c_faster2: dd 2.25
+buf:     dd 0                   ; the buffer (0: not yet)
+seeds:   dd 0, 0, 0, 0          ; the generator before each player's shake
+ret_to:  dd 0
+count:   dw 0
+cut:     db 0                   ; the camera cut in this frame's ticks
+idle:    db 0                   ; no tick ran for this frame
+ran:     dw 0                   ; the ticks that ran for this frame

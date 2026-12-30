@@ -67,6 +67,26 @@ static void clock_init(void)
     g_tsc_ok = true;
 }
 #else
+/* QPC's time and the TSC's count at one instant: a read of the one between
+ * two of the other, the quickest of a few. Read one after the other, what
+ * came between them the first time (a page of the program not in memory yet)
+ * was in the rate measured, and every clock ran fast by it till the program
+ * ended: 0.02 to 0.04 % in six starts on a Series X (a PC 0.002 to 0.005),
+ * and up to 2.7 % in others by its display, which looked like one at another
+ * rate each time. */
+static void clock_pair(uint64_t *ns, uint64_t *tsc)
+{
+    uint64_t least = ~0ull;
+    for (unsigned i = 0; i < 16; i++) {
+        const uint64_t a = rdtsc_now(), n = qpc_ns(), b = rdtsc_now();
+        if (b - a < least) {
+            least = b - a;
+            *ns = n;
+            *tsc = a + (b - a) / 2;
+        }
+    }
+}
+
 /* The TSC is used when it is invariant (CPUID 8000_0007h EDX bit 8: the
  * same rate in every power state, on every core), its rate measured against
  * QPC over 50 ms. */
@@ -81,12 +101,12 @@ static void clock_init(void)
     if (!(d & (1u << 8))) {
         return;
     }
-    const uint64_t n0 = qpc_ns(), t0 = rdtsc_now();
-    uint64_t n1;
+    uint64_t n0, t0, n1, t1;
+    clock_pair(&n0, &t0);
     do {
         n1 = qpc_ns();
     } while (n1 - n0 < 50000000ull);
-    const uint64_t t1 = rdtsc_now();
+    clock_pair(&n1, &t1);
     if (t1 <= t0) {
         return;
     }

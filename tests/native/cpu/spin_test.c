@@ -67,6 +67,15 @@ static unsigned spin_loops(void)
     CHECK(goes_on(gpr, 5, 5) && !goes_on(gpr, 6, 5), "a wait's passes");
     CHECK(!nc_spin_goes_on(0x1011, gpr, rd, g_mem), "no loop there");
 
+    /* the same with the jump back four bytes long (0F 84), and nearly there:
+     * back to its second instruction, or a byte that only looks like a jump */
+    static const uint8_t k_long[] = { 0x8B, 0x45, 0xF8, 0x3B, 0x45, 0xFC, 0x0F, 0x84, 0xF4, 0xFF, 0xFF, 0xFF };
+    CHECK(looked(k_long, sizeof(k_long)) == 0x1010 + sizeof(k_long), "a wait with a long jump not found");
+    static const uint8_t k_second[] = { 0x8B, 0x45, 0xF8, 0x3B, 0x45, 0xFC, 0x74, 0xFB };
+    CHECK(!looked(k_second, sizeof(k_second)), "a jump to the second instruction taken for a loop");
+    static const uint8_t k_looks[] = { 0x8B, 0x45, 0xF8, 0x3D, 0x74, 0xFA, 0x00, 0x00, 0xC3 };
+    CHECK(!looked(k_looks, sizeof(k_looks)), "a number taken for a jump");
+
     /* a way out in the middle, a way round: mov eax, [ebp-8] / test eax, eax / js out /
      * jz +3 / cmp eax, [ebp-4] / jne: goes on at 0, or while they differ */
     static const uint8_t k_ways[] = { 0x8B, 0x45, 0xF8, 0x85, 0xC0, 0x78, 0x10, 0x74, 0x03, 0x3B, 0x45, 0xFC, 0x75, 0xF2 };

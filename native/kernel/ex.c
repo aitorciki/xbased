@@ -1020,15 +1020,18 @@ static uint64_t DbgBreakPoint(NcKernel *k, NcFrame *f, const uint32_t *a)
 static uint32_t g_av_saved;
 static unsigned g_av_saved_logged;      /* AvGetSavedDataAddress's, the first 4 */
 static uint32_t g_tv_option_logged;     /* AvSendTVEncoderOption's, each option once (a bit each) */
+static int64_t g_device_flags = -1;     /* the presentation flags of a device made or reset since the last mode set, -1 none */
 
 uint32_t nc_kernel_av_saved(void)
 {
     return g_av_saved;
 }
 
+/* (as a title boots or a state is loaded) */
 void nc_kernel_av_saved_set(uint32_t va)
 {
     g_av_saved = va;
+    g_device_flags = -1;
 }
 
 static uint64_t AvGetSavedDataAddress(NcKernel *k, NcFrame *f, const uint32_t *a)
@@ -1114,19 +1117,22 @@ static uint64_t AvSendTVEncoderOption(NcKernel *k, NcFrame *f, const uint32_t *a
  * A standard-definition AV mode carries it (bit 28, the WSS signal the TV
  * takes its shape from), which D3D sets from the flag; a 480p or HD mode is
  * the same for both shapes (the XDK's mode table: AV_MODE_640x480_TO_480P
- * with and without AV_FLAGS_WIDESCREEN), and D3D sets the mode from no frame
- * that still holds the parameters. A title keeps them for its Reset (a global
- * in its data, or on its heap): the structure is found by its look
- * (present_params.h), on the frames above the call or in RAM. Of several in
- * RAM, a sure one before one that only starts the same, then the one whose
- * PROGRESSIVE and 10X11PIXELASPECTRATIO flags fit the AV mode (0: none).
+ * with and without AV_FLAGS_WIDESCREEN), and D3D may set it long after the
+ * device is made, at the first Swap, from no frame that still holds the
+ * parameters. The structure is found by its look (present_params.h): as the
+ * device is made or reset, on the frames above (Dynasty Warriors 5's, 0x100,
+ * is a local gone by its first Swap: it was stretched to the console's 16:9,
+ * #959); on those above the mode set; or in RAM, where a title keeps them for
+ * its Reset (a global in its data, or on its heap). Of several in RAM, a sure
+ * one before one that only starts the same, then the one whose PROGRESSIVE and
+ * 10X11PIXELASPECTRATIO flags fit the AV mode (0: none).
  * Hitman Blood Money at 480p (0x150: widescreen, progressive, 10x11), Hitman
  * 2 on a standard-definition output (0x130, the mode's WSS set), Vice City
  * (0x20, no WSS). */
 
 /* On the frames above the call (their first 4 KiB: the structure, or a
- * pointer to it), as D3D sets the mode from a title's CreateDevice or Reset
- * with the parameters a local (XIII: 0x101). */
+ * pointer to it), as D3D makes the device or sets the mode from a title's
+ * CreateDevice or Reset with the parameters a local (XIII: 0x101). */
 static enum NcPresentLook stack_present_flags(NcKernel *k, NcFrame *f, uint32_t *flags)
 {
     enum NcPresentLook best = NC_PP_NO;
@@ -1183,18 +1189,34 @@ static enum NcPresentLook ram_present_flags(NcKernel *k, uint32_t mode, uint32_t
     return best;
 }
 
+/* D3D making a device (made: every version calls MmClaimGpuInstanceMemory there
+ * and nowhere else), or taking the memory of its pictures, there and again at a
+ * Reset: Psi-Ops makes its device 4:3 (0x100) and resets it to 16:9 (0x150)
+ * before its first Swap. */
+void nc_kernel_av_device(NcKernel *k, NcFrame *f, bool made)
+{
+    uint32_t fl;
+    if (stack_present_flags(k, f, &fl) == NC_PP_SURE) {
+        g_device_flags = fl;
+    } else if (made) {
+        g_device_flags = -1;
+    }
+}
+
 /* At a mode set (f: the call's frame), or as a state is loaded (NULL). */
 void nc_kernel_av_title_scan(NcKernel *k, NcFrame *f)
 {
     const uint32_t m = nc_dev_nv2a_av_mode();
+    const int64_t made = f ? g_device_flags : -1;
+    g_device_flags = -1;
     if (m && !(m & 0x80000000u)) {
         const bool wide = (m & 0x10000000u) != 0;
         nc_dev_nv2a_av_title_set(wide ? 2 : 1);
         nc_log("xbased-native", "av: the title's shape, by its mode's signal: %s", wide ? "16:9" : "4:3");
         return;
     }
-    uint32_t sf = 0, rf = 0;
-    const enum NcPresentLook s = f ? stack_present_flags(k, f, &sf) : NC_PP_NO;
+    uint32_t sf = made >= 0 ? (uint32_t)made : 0, rf = 0;
+    const enum NcPresentLook s = made >= 0 ? NC_PP_SURE : f ? stack_present_flags(k, f, &sf) : NC_PP_NO;
     const enum NcPresentLook r = s == NC_PP_SURE ? NC_PP_NO : ram_present_flags(k, m, &rf);
     if (s != NC_PP_SURE && r != NC_PP_SURE) {
         /* No sure one: the shape the title gave at an earlier mode stays
@@ -1827,6 +1849,7 @@ void nc_ex_end(bool relaunch)
     g_av_saved = 0;                 /* the next boot's from the handoff (nc_mm_keep_restore) */
     g_av_saved_logged = 0;
     g_tv_option_logged = 0;
+    g_device_flags = -1;
     g_smc_version_idx = 0;
     g_fsc_pages = 16;
     if (!relaunch) {

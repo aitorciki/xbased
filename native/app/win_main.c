@@ -131,7 +131,6 @@ static void audio_pause(bool on)
     nc_audio_set_paused(on || g_disc_out);
 }
 void nc_audio_set_volume(float v);
-void nc_apu_set_hrtf(bool on);      /* dev/apu/apu.c */
 /* native/dev/ohci.c */
 void nc_dev_ohci_set_pads(unsigned mask);
 /* native/dev/xid.c (usb.h) */
@@ -2586,7 +2585,7 @@ static const Config *cfg_base(void)
     static Config base;
     static const char *const defs[][2] = {
         {"aspect", "auto"},  {"overscan", "0"}, {"fxaa", "0"},   {"upscale", "bilinear"}, {"downsample", "0"},
-        {"vsync", "1"},      {"showfps", "0"},  {"volume", "100"}, {"hrtf", "1"},
+        {"vsync", "1"},      {"showfps", "0"},  {"volume", "100"},
 #ifdef XBASED_UWP
         {"mutebg", "0"},
 #else
@@ -2675,9 +2674,6 @@ static void apply_cfg(const Config *global, const Config *game, bool sound)
             g_mute_bg = atoi(v) != 0;
         }
 #endif
-        if ((v = cfg_get(c, "hrtf"))) {
-            nc_apu_set_hrtf(atoi(v) != 0);
-        }
     }
     nc_present_set_crop(crop[0], crop[1], crop[2], crop[3]);
     /* once, the one that wins: the in-game menu applies these each frame,
@@ -4839,6 +4835,7 @@ int main(int argc, char *argv[])
             char exe[MAX_PATH];
             GetModuleFileNameA(NULL, exe, sizeof(exe));
             dash_run(win, exe);
+            play_pointer_off();     /* (a game opened with the mouse: its pointer stayed till it moved) */
             if (nc_hle_gpu_lost_why()) {
                 gpu_lost_exit();
             }

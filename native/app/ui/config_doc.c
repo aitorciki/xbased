@@ -22,19 +22,22 @@ static const CfgDoc k_docs[] = {
                            "every draw they can take"},
     {"debug.asyncbuild", "Debug: 0 builds each pipeline before its draw instead of in the background"},
     {"debug.caps", "Debug: GPU features taken as missing, each with a minus, like -bc,-eds2 (bc 4444 d24s8 v3 vids "
-                   "eds1 eds2 push pushdesc bindless cbc dclamp dynrender sync2 fbfetch fbloop vk13); in xbased.ini, "
-                   "for all games, from xbased's next start"},
+                   "eds1 eds2 push pushdesc pushubo bindless cbc dclamp dynrender sync2 fbfetch fbloop "
+                   "vk13); in xbased.ini, for all games, from xbased's next start"},
     {"debug.quirks", "Debug: driver workarounds on with a plus or off with a minus, like -present_cpu_wait,+no_gpl "
                      "(no_gpl vb_align present_cpu_wait state_after_pipeline vi_after_pipeline eq_depth_step "
-                     "lrz_clear blend_const_reset no_push_desc ds_same_load z_eq_w fresh_clear swap_w32 "
-                     "no_timestamps no_wbuf no_sem_wait vb_align4 fan_lists copy_align cube_dxt fog_nan "
-                     "no_interp mulz_min, all for every one)"},
+                     "lrz_clear blend_const_reset no_push_desc ds_same_load z_eq_w swap_w32 no_timestamps "
+                     "no_wbuf no_sem_wait vb_align4 fan_lists copy_align cube_dxt fog_nan no_interp mulz_min "
+                     "depth_after_pass name_accesses present_compute reg_arrays lrz_old few_draws few_submits, all "
+                     "for every one)"},
     {"debug.gpu", "Debug: the graphics card by its number (0, 1...), as the log's \"vk: GPU\" lines list them; in "
                   "xbased.ini, for all games, from xbased's next start"},
     {"debug.gamma", "Debug: 0 leaves out the game's own gamma ramp"},
     {"debug.visible", "Debug: 1 makes every visibility test pass"},
     {"debug.dsprec", "Debug: 0 runs the audio DSP on its interpreter instead of the recompiler"},
     {"debug.audiostats", "Debug: 1 writes the audio's stats to the log"},
+    {"debug.hrtf", "Debug: 0 plays the sounds placed in 3D without the filters of the console's own sound chip (HRTF), "
+                   "which games are mixed with"},
     /* display */
     {"fullscreen", "Fullscreen: 1 plays games full screen, 0 in a window"},
     {"fsrate", "Full screen refresh: desktop keeps the display's mode, 60 switches to its highest multiple of 60 Hz"},
@@ -68,7 +71,6 @@ static const CfgDoc k_docs[] = {
     /* audio */
     {"audio", "Audio output: stereo, or 5.1 for Dolby Digital games"},
     {"volume", "Volume: percent, 0 to 200"},
-    {"hrtf", "HRTF filtering (3D sound): 1 on, 0 off"},
     {"mutebg", "Mute in background: 1 silences the game while its window isn't in front, 0 doesn't"},
     {"soundtracks", "Custom soundtracks: a folder of music the games get as the console's soundtracks (empty: off)"},
     /* controls */
@@ -168,6 +170,7 @@ static const CfgDoc k_docs[] = {
     {"gamefile", "A game file of its own in the library (a line each)"},
     {"covers", "Download covers automatically: 1 yes, 0 no"},
     {"ui.showhidden", "Show hidden games: 1 yes, 0 no"},
+    {"ui.hiddencount", "While hidden games don't show, say how many there are: 1 yes, 0 no"},
     {"ui.favfirst", "Favorites first: 1 yes, 0 no"},
     {"ui.lastfirst", "Last played first: 1 yes, 0 no"},
     {"ui.arcadelast", "Arcade games last: 1 yes, 0 no"},

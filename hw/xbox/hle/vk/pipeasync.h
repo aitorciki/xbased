@@ -110,8 +110,10 @@ void hle_pipe_flush(bool now);
 
 /* Before the game runs (the back end's start, on the boot thread): the
  * recorded pipelines built, the most recently used first and at most max,
- * each made handed to add on this thread. Nothing when the setting is off. */
-void hle_pipe_prebuild(uint32_t max, void (*add)(uint64_t hash, VkPipeline p));
+ * each made handed to add on this thread. Nothing when the setting is off.
+ * beside (NULL: none): how many others compile beside it, as many of its
+ * threads waiting meanwhile. */
+void hle_pipe_prebuild(uint32_t max, void (*add)(uint64_t hash, VkPipeline p), unsigned (*beside)(void));
 /* The record's keys, each with its program (before the prebuild) */
 void hle_pipe_each(void (*fn)(const void *key, const uint32_t *tok, uint32_t ns, void *u), void *u);
 

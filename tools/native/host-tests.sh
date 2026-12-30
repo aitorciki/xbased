@@ -103,6 +103,7 @@ build() { # name, sources and flags...
 build xc_test -I. tests/native/xc/xc_test.c native/kernel/xc_crypto.c
 build case_test -I. tests/native/rtl/case_test.c
 build present_params_test -I. tests/native/kernel/present_params_test.c
+build irql_test -I. tests/native/kernel/irql_test.c
 build debugopts_test -I. tests/native/core/debugopts_test.c native/core/debugopts.c
 build log_test -D_GNU_SOURCE -I. tests/native/core/log_test.c native/core/log.c
 build glib_test -Inative/compat/glib tests/native/compat/glib_test.c native/compat/glib/glib.c -lpthread
@@ -145,6 +146,12 @@ if [ "$PLAT" = win ]; then
 else
   build seh_test -g "${ASAN[@]}" -D_GNU_SOURCE -I. -Inative/compat/linux/include tests/native/kernel/seh_test.c native/kernel/seh.c -lpthread
 fi
+# the timers and DPCs against the IRQL the title runs at
+if [ "$PLAT" = win ]; then
+  build timer_test -g "${ASAN[@]}" -D_GNU_SOURCE -DWIN32_LEAN_AND_MEAN -DNOMINMAX -D_WIN32_WINNT=0x0A00 -I. -Inative/compat/win/include -include nc_win_posix.h tests/native/kernel/timer_test.c native/kernel/timer.c native/kernel/intr.c native/state/state.c native/compat/win/win.c -lz -lws2_32 -liphlpapi -lwinmm -lbcrypt -lsynchronization -lpthread
+else
+  build timer_test -g "${ASAN[@]}" -D_GNU_SOURCE -I. -Inative/compat/linux/include tests/native/kernel/timer_test.c native/kernel/timer.c native/kernel/intr.c native/state/state.c -lz -lpthread
+fi
 # another console's saves accepted as a game checks them, over a hard disk folder of the test's own
 if [ "$PLAT" = win ]; then
   build save_sig_test -g "${ASAN[@]}" -D_GNU_SOURCE -DWIN32_LEAN_AND_MEAN -DNOMINMAX -D_WIN32_WINNT=0x0A00 -I. -Inative/compat/win/include -include nc_win_posix.h tests/native/kernel/save_sig_test.c native/kernel/save_sig.c native/kernel/xc_crypto.c native/compat/win/win.c -lws2_32 -liphlpapi -lwinmm -lbcrypt -lsynchronization -lpthread
@@ -171,17 +178,20 @@ else
   build cache_test -g "${ASAN[@]}" -D_GNU_SOURCE -I. "-I$DEPS/xxhash" -Inative/compat/linux/include tests/native/state/cache_test.c native/state/cache.c native/state/state.c native/core/memfs.c native/core/hostmem.c -lz -lpthread
   build mods_test -g "${ASAN[@]}" -D_GNU_SOURCE -I. -Inative/compat/glib -Inative/compat/linux/include tests/native/core/mods_test.c native/core/mods.c native/core/cheats.c hw/xbox/hle/core/xbe.c native/state/state.c native/compat/linux/linux.c -lz -lpthread
 fi
-# the xemu importer's re-signing of saves laid out as games make them (needs the app's SDL)
+# the xemu importer's re-signing of saves laid out as games make them, the library's covers and names, which release a
+# .JMP patch goes in on (need the app's SDL)
 if [ -f "$APP/sdl3/libSDL3.a" ]; then
   if [ "$PLAT" = win ]; then
     build xemu_resign_test -g -D_GNU_SOURCE -DWIN32_LEAN_AND_MEAN -DNOMINMAX -D_WIN32_WINNT=0x0A00 -I. -Inative/compat/win/include -include nc_win_posix.h "-I$DEPS/SDL3/include" "-I$APP/sdl3/include-revision" -Inative/third_party/stb tests/native/app/xemu_resign_test.c native/kernel/xc_crypto.c native/kernel/save_mac.c native/compat/win/win.c "-L$APP/sdl3" -lSDL3 -lsetupapi -lwinmm -limm32 -lversion -lole32 -loleaut32 -luuid -lgdi32 -lcfgmgr32 -lws2_32 -liphlpapi -lbcrypt -lsynchronization -lpthread
     build cover_own_test -g -I. "-I$DEPS/SDL3/include" "-I$APP/sdl3/include-revision" -Inative/third_party/stb tests/native/app/cover_own_test.c "-L$APP/sdl3" -lSDL3 -lsetupapi -lwinmm -limm32 -lversion -lole32 -loleaut32 -luuid -lgdi32 -lcfgmgr32
+    build jmp_test -g -I. "-I$DEPS/SDL3/include" "-I$APP/sdl3/include-revision" tests/native/app/jmp_test.c "-L$APP/sdl3" -lSDL3 -lsetupapi -lwinmm -limm32 -lversion -lole32 -loleaut32 -luuid -lgdi32 -lcfgmgr32
   else
     build xemu_resign_test -g -I. "-I$DEPS/SDL3/include" "-I$APP/sdl3/include-revision" -Inative/third_party/stb tests/native/app/xemu_resign_test.c native/kernel/xc_crypto.c native/kernel/save_mac.c "-L$APP/sdl3" -lSDL3 "${SDLF[@]}"
     build cover_own_test -g -I. "-I$DEPS/SDL3/include" "-I$APP/sdl3/include-revision" -Inative/third_party/stb tests/native/app/cover_own_test.c "-L$APP/sdl3" -lSDL3 "${SDLF[@]}"
+    build jmp_test -g -I. "-I$DEPS/SDL3/include" "-I$APP/sdl3/include-revision" tests/native/app/jmp_test.c "-L$APP/sdl3" -lSDL3 "${SDLF[@]}"
   fi
 else
-  echo "skip  native/xemu_resign_test, native/cover_own_test (no SDL in the app's build folder: $APP)"
+  echo "skip  native/xemu_resign_test, native/cover_own_test, native/jmp_test (no SDL in the app's build folder: $APP)"
 fi
 
 # the translator against the processor

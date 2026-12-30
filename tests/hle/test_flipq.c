@@ -24,8 +24,10 @@ static void swap(uint32_t id, uint32_t pa)
     hle_flipq_put(&q, id, pa, (int64_t)id * 1000, false);
 }
 
-/* the frame a flip shows, 0 none; those left out before it added to *out */
+/* the frame a flip shows, 0 none; those left out before it added to g_out;
+ * whether it is the one before the flip's own in g_before */
 static unsigned g_out;
+static bool g_before;
 
 static uint32_t flip(uint32_t start, bool own, bool lead)
 {
@@ -34,7 +36,9 @@ static uint32_t flip(uint32_t start, bool own, bool lead)
         return 0;
     }
     HT_EQ_INT(f.ns, (int64_t)f.id * 1000);
+    HT_EQ_INT(f.for_ns, own ? 0 : (int64_t)(f.id + f.before) * 1000);
     g_out += f.left_out;
+    g_before = f.before;
     return f.id;
 }
 
@@ -52,6 +56,7 @@ static void in_step(void)
     for (uint32_t n = 1; n < 40; n++) {
         swap(n, n & 1 ? A : B);
         HT_EQ_INT(flip(n & 1 ? A : B, false, false), n);
+        HT_CHECK(!g_before);
         HT_CHECK(hle_flipq_empty(&q));
     }
     HT_EQ_INT(g_out, 0);
@@ -143,13 +148,16 @@ static void early(void)
     HT_EQ_INT(flip(B, true, true), 1);
     swap(2, B);
     HT_EQ_INT(flip(A, true, true), 2);
+    HT_CHECK(g_before);
     swap(3, A);
     swap(4, B);
     HT_EQ_INT(flip(B, false, true), 3);          /* at a blank, its frame in: the one before too */
+    HT_CHECK(g_before);
     HT_EQ_INT(flip(A, true, true), 4);
     swap(5, A);
     HT_EQ_INT(g_out, 0);
     HT_EQ_INT(flip(A, false, true), 5);          /* none before it */
+    HT_CHECK(!g_before);
     /* one front buffer */
     swap(6, C);
     HT_EQ_INT(flip(C, false, true), 6);
@@ -197,14 +205,17 @@ static void full(void)
 
 static void flipped_and_drop(void)
 {
-    uint32_t id = 0;
+    HleFlipqFrame f = {0};
     reset();
     swap(1, A);
-    HT_CHECK(!hle_flipq_take_flipped(&q, &id));
+    HT_CHECK(!hle_flipq_take_flipped(&q, &f));
     hle_flipq_put(&q, 2, B, 0, true);
     swap(3, A);
-    HT_CHECK(hle_flipq_take_flipped(&q, &id));
-    HT_EQ_INT(id, 2);
+    HT_CHECK(hle_flipq_take_flipped(&q, &f));
+    HT_EQ_INT(f.id, 2);
+    HT_EQ_INT(f.at, 1);
+    HT_EQ_INT(f.left_out, 1);
+    HT_CHECK(!f.before);
     HT_EQ_INT(waiting(), 1);
     hle_flipq_drop(&q);
     HT_CHECK(hle_flipq_empty(&q));

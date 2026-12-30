@@ -18,9 +18,12 @@
  * part the translator adds, or check values given here. Known gaps are
  * listed as such and don't fail the run.
  *
- *   cmake --build <build> --target cputest && <build>/cputest [-v] [--times=N] [--check] [name...]
+ *   cmake --build <build> --target cputest && <build>/cputest [-v] [--times=N] [--check] [--restart] [name...]
  *           --check: every block looks at its own code (cpu.h code_page), and
  *                    a test's code replaces the last one's with no word of it
+ *           --restart (Windows): every access to the data and the stack left
+ *                    once for an interrupt, its instruction run again
+ *                    from the start (cpu.h nc_cpu_fault_restarts)
  *   <build>/cputest --bench     what the translator's transitions cost
  *
  * Exit code: the number of failed tests.
@@ -40,6 +43,7 @@
 #include <time.h>
 #endif
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -54,6 +58,8 @@ static bool g_verbose;
 static bool g_check_all;        /* --check */
 static bool g_checked;          /* this test's blocks look at their own code */
 static int g_times = 1;         /* --times=N: every test's runs N times over (other random states) */
+static bool g_restart;          /* --restart */
+static unsigned long g_restarts;
 
 extern "C" {
 volatile int g_nc_idle_waiting;
@@ -293,6 +299,64 @@ static bool on_code_page(void *opaque, uint32_t page_va)
     return g_checked;
 }
 
+/* --restart: the data and the stack are closed while translated code runs.
+ * Each access of an instruction is first left as the core leaves one whose
+ * wait an interrupt cuts short (core.c nc_core_fault): the frame taken at the
+ * instruction, an interrupt, the instruction again from its start. Then it is
+ * made, everything open for that one host instruction. An instruction half
+ * done, or a register, a flag or the x87 not its own at one of its accesses,
+ * ends with other results than the processor's. */
+#ifdef _WIN32
+static bool g_closed;
+static uint32_t g_left_eip;             /* the instruction, and its accesses left already */
+static std::vector<uintptr_t> g_left;
+
+static void close_areas(bool on)
+{
+    static_assert(STACK == DATA + DATA_SIZE, "one range");
+    DWORD was;
+    VirtualProtect((void *)(uintptr_t)DATA, DATA_SIZE + STACK_SIZE, on ? PAGE_NOACCESS : PAGE_READWRITE, &was);
+}
+
+static LONG CALLBACK on_access(PEXCEPTION_POINTERS ep)
+{
+    const EXCEPTION_RECORD *er = ep->ExceptionRecord;
+    CONTEXT *ctx = ep->ContextRecord;
+    if (!g_closed) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    if (er->ExceptionCode == EXCEPTION_SINGLE_STEP) {
+        ctx->EFlags &= ~0x100u;
+        close_areas(true);
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    if (er->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || er->NumberParameters < 2 ||
+        (uintptr_t)er->ExceptionInformation[1] - DATA >= DATA_SIZE + STACK_SIZE) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    const uintptr_t at = (uintptr_t)er->ExceptionInformation[1];
+    uint32_t eip;
+    if (nc_cpu_fault_restarts(g_cpu, ctx, &eip)) {
+        if (eip != g_left_eip) {
+            g_left_eip = eip;
+            g_left.clear();
+        }
+        if (std::find(g_left.begin(), g_left.end(), at) == g_left.end()) {
+            g_left.push_back(at);
+            if (nc_cpu_fault_frame(g_cpu, ctx)) {
+                g_restarts++;
+                nc_cpu_request_interrupt(g_cpu);
+                nc_cpu_fault_resume(g_cpu, ctx);
+                return EXCEPTION_CONTINUE_EXECUTION;
+            }
+        }
+    }
+    close_areas(false);
+    ctx->EFlags |= 0x100u;              /* closed again after this host instruction */
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+#endif
+
 static void translated(const State &in, State &out)
 {
     NcCpuState st;
@@ -316,7 +380,20 @@ static void translated(const State &in, State &out)
         nc_cpu_invalidate(g_cpu, BASE, 0x10000);    /* the code changed: the interface's contract */
     }
     g_stop_op = -1;
+#ifdef _WIN32
+    if (g_restart) {
+        g_left_eip = 0;
+        close_areas(true);
+        g_closed = true;
+    }
+#endif
     nc_cpu_run(g_cpu, &ctx);
+#ifdef _WIN32
+    if (g_restart) {
+        g_closed = false;
+        close_areas(false);
+    }
+#endif
 
     NcCpuState so;
     nc_context_export(&g_ctx_out, &so);
@@ -1569,6 +1646,10 @@ int main(int argc, char **argv)
             g_verbose = true;
         } else if (!strcmp(argv[i], "--check")) {
             g_check_all = true;
+#ifdef _WIN32
+        } else if (!strcmp(argv[i], "--restart")) {
+            g_restart = true;
+#endif
         } else if (!strncmp(argv[i], "--times=", 8)) {
             g_times = atoi(argv[i] + 8);
         } else if (!strcmp(argv[i], "--bench")) {
@@ -1610,6 +1691,11 @@ int main(int argc, char **argv)
         bench();
         return 0;
     }
+#ifdef _WIN32
+    if (g_restart) {
+        AddVectoredExceptionHandler(1, on_access);
+    }
+#endif
     define_tests();
     define_fuzz();
 
@@ -1648,5 +1734,8 @@ int main(int argc, char **argv)
     }
     printf("%u passed, %u failed, %u known gaps%s\n", pass, fail, gaps,
            gaps_closed ? " (some listed gaps now pass: unlist them)" : "");
+    if (g_restart) {
+        printf("%lu accesses left once and run again\n", g_restarts);
+    }
     return (int)fail;
 }

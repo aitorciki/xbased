@@ -16,7 +16,6 @@
 #include <string.h>
 
 void nc_audio_set_channels(int n);  /* dev/apu/out.c */
-void nc_apu_set_hrtf(bool on);      /* dev/apu/apu.c */
 
 /* The variables the options set for the parts that read them at boot (and
  * nc_options_apply's), as the process found them: each run's options start
@@ -164,9 +163,6 @@ bool nc_option(NcOptions *o, const char *arg)
         nc_kernel_set_audio(surround);
         nc_audio_set_channels(surround ? 6 : 2);
         nc_log("xbased-app", "audio %s", surround ? "5.1 (Dolby Digital)" : "stereo");
-    } else if ((v = value(arg, "hrtf="))) {
-        nc_apu_set_hrtf(atoi(v) != 0);          /* the 3D voices' HRTF filters (on by default) */
-        nc_log("xbased-app", "HRTF filtering %s", atoi(v) ? "on" : "off");
     } else if ((v = value(arg, "pal60="))) {
         nc_kernel_set_pal60(atoi(v) != 0);      /* PAL titles at 60 Hz (default) or 50 */
     } else if ((v = value(arg, "lang="))) {

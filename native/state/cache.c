@@ -129,8 +129,9 @@ static void blob_path(const char *bdir, const uint8_t h[16], bool gz, char *out,
     snprintf(out, n, "%s/%s%s", bdir, x, gz ? ".gz" : "");
 }
 
-/* A gzip file's last word: its content's size (mod 2^32). */
-static bool gz_size_is(const char *p, uint64_t size)
+/* The file p holds size bytes, gz: gzipped (its last word is its content's
+ * size, mod 2^32) */
+static bool holds(const char *p, bool gz, uint64_t size)
 {
     const int fd = open(p, O_RDONLY | O_CLOEXEC);
     if (fd < 0) {
@@ -138,8 +139,13 @@ static bool gz_size_is(const char *p, uint64_t size)
     }
     struct stat sb;
     uint8_t t[4];
-    const bool ok = fstat(fd, &sb) == 0 && sb.st_size >= 18 && pread(fd, t, 4, sb.st_size - 4) == 4 &&
-                    (uint32_t)(t[0] | t[1] << 8 | t[2] << 16 | (uint32_t)t[3] << 24) == (uint32_t)size;
+    bool ok = false;
+    if (fstat(fd, &sb) == 0) {
+        const uint64_t n = nc_state_file_len(fd, (uint64_t)sb.st_size);
+        ok = !gz ? n == size
+                 : n >= 18 && pread(fd, t, 4, (off_t)(n - 4)) == 4 &&
+                       (uint32_t)(t[0] | t[1] << 8 | t[2] << 16 | (uint32_t)t[3] << 24) == (uint32_t)size;
+    }
     close(fd);
     return ok;
 }
@@ -149,16 +155,12 @@ enum { BLOB_NONE, BLOB_RAW, BLOB_GZ };
 /* The store's copy of content h (size bytes): out its path. */
 static int blob_find(const char *bdir, const uint8_t h[16], uint64_t size, char *out, size_t n)
 {
-    struct stat sb;
     blob_path(bdir, h, true, out, n);
-    if (gz_size_is(out, size)) {
+    if (holds(out, true, size)) {
         return BLOB_GZ;
     }
     blob_path(bdir, h, false, out, n);
-    if (stat(out, &sb) == 0 && (uint64_t)sb.st_size == size) {
-        return BLOB_RAW;
-    }
-    return BLOB_NONE;
+    return holds(out, false, size) ? BLOB_RAW : BLOB_NONE;
 }
 
 static void index_load(const char *bdir)

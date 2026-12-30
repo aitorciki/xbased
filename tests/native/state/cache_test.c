@@ -21,6 +21,7 @@
 #include "native/state/state.h"
 
 #include <dirent.h>
+#include <fcntl.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -100,6 +101,33 @@ static void records(void)
     CHECK(r.fail);
     nc_buf_free(&b);
     printf("%s a record's older versions, the fields dropped since included\n", g_fail == before ? "PASS" : "FAIL");
+}
+
+/* A file that says it has fewer bytes than it has (an Android phone's shared
+ * storage, for one another program has just put there): all of them counted. */
+static void lengths(void)
+{
+    const int before = g_fail;
+    char p[500];
+    snprintf(p, sizeof(p), "%s/length", g_root);
+    static uint8_t z[70001];
+    static const size_t k_n[] = {0, 1, 17, 4095, 4096, 4097, 65536, sizeof(z)};
+    for (unsigned i = 0; i < sizeof(k_n) / sizeof(k_n[0]); i++) {
+        const uint64_t n = k_n[i], said[] = {0, 1, n / 2, n ? n - 1 : 0, n};
+        FILE *f = fopen(p, "wb");
+        CHECK(f && fwrite(z, 1, (size_t)n, f) == n);
+        if (f) {
+            fclose(f);
+        }
+        const int fd = open(p, O_RDONLY | O_CLOEXEC);
+        CHECK(fd >= 0);
+        for (unsigned k = 0; k < sizeof(said) / sizeof(said[0]); k++) {
+            CHECK(said[k] > n || nc_state_file_len(fd, said[k]) == n);
+        }
+        close(fd);
+    }
+    unlink(p);
+    printf("%s a file's bytes counted past the length it says\n", g_fail == before ? "PASS" : "FAIL");
 }
 
 static bool exists(const char *fmt, ...)
@@ -279,6 +307,7 @@ int main(void)
     mkdir(p, 0775);
     snprintf(p, sizeof(p), "%s/states/blobs", top);
     mkdir(p, 0775);
+    lengths();
     /* the store's copy of the 5-byte file every case below names */
     snprintf(p, sizeof(p), "%s/states/blobs/00112233445566778899aabbccddeeff", top);
     FILE *fp = fopen(p, "wb");

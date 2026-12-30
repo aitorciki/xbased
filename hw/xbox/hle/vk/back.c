@@ -706,6 +706,8 @@ static VkClearColorValue color_of(uint32_t argb)
  * one (the draw merge count, hle_draw_ff_diag). */
 uint64_t hle_back_breaks;
 
+static void lrz_off_draw(VkCommandBuffer cb, const HleVkSurf *rt, const HleVkSurf *ds);
+
 /* lrz_off: the pass's first draw runs without the driver's LRZ
  * (hle_draw_lrz_off; true when not known) */
 static bool open_pass(bool lrz_off)
@@ -732,9 +734,9 @@ static bool open_pass(bool lrz_off)
     uint32_t w = rt ? rt->w : ds->w, h = rt ? rt->h : ds->h;
     if (rt) {
         /* nothing written yet and no clear: zeros, not the image's undefined
-         * contents (what an attachment compressor left; quirks.h) */
-        const bool cfresh = rt->layout == VK_IMAGE_LAYOUT_UNDEFINED && !(pf & HLE_CLEAR_TARGET) &&
-                            hle_quirk(HLE_QUIRK_FRESH_CLEAR);
+         * contents (another image's, or what an attachment compressor left:
+         * Mali's AFBC, Xclipse's DCC) */
+        const bool cfresh = rt->layout == VK_IMAGE_LAYOUT_UNDEFINED && !(pf & HLE_CLEAR_TARGET);
         hle_surf_transition(cb, rt, g_back.want_loop ? VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT :
                                     rt->local_read ? VK_IMAGE_LAYOUT_RENDERING_LOCAL_READ_KHR
                                                    : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
@@ -817,12 +819,18 @@ static bool open_pass(bool lrz_off)
     if (hle_quirk(HLE_QUIRK_DEPTH_AFTER_PASS)) {
         hle_draw_depth_lost();
     }
+    if (ds && da.loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) {
+        ds->lrz_old = w < ds->w || h < ds->h;   /* (a target smaller than it: cleared in part) */
+    } else if (ds && ds->lrz_old && hle_quirk(HLE_QUIRK_LRZ_OLD)) {
+        lrz_off_draw(cb, rt, ds);
+    }
     if (in_pass_clear) {
         VkClearAttachment za = { .aspectMask = in_pass_clear,
                                  .clearValue.depthStencil = { g_back.pend_z, g_back.pend_s } };
         VkClearRect zr = { .rect = ri.renderArea, .baseArrayLayer = 0, .layerCount = 1 };
         T.vkCmdClearAttachments(cb, 1, &za, 1, &zr);
         hle_draw_set0_lost();
+        ds->lrz_old |= (in_pass_clear & VK_IMAGE_ASPECT_DEPTH_BIT) != 0;    /* (as cmd_clear's) */
     }
     g_back.pass_open = true;
     g_back.zeq_wgen = 0;
@@ -1552,13 +1560,14 @@ static void cmd_set_rt(const HleCmdSetRt *c)
     }
 }
 
-/* ---- channel-masked colour clears ------------------------------------------- */
+/* ---- channel-masked colour clears, and the draw of no pixels ----------------- */
 
 /* Vulkan clears every channel of an attachment; a subset of D3DCLEAR_TARGET_R/
  * G/B/A (Forza: alpha with Z and stencil, 0x83, keeping the colour under its
  * car-select backdrop) is a full-target triangle writing the clear colour
  * through the channel mask, depth and stencil untouched. One pipeline per
- * (attachment formats, mask), made on first use. */
+ * (attachment formats, mask), made on first use. With z the same triangle
+ * writes depth, whatever is there (lrz_off_draw). */
 static const char k_mc_vs[] =
     "#version 450\n"
     "void main() {\n"
@@ -1575,7 +1584,7 @@ static struct {
     bool failed;
     VkPipelineLayout pl;
     VkShaderModule vs, fs;
-    struct { VkFormat cf, df; bool st; uint8_t mask; VkPipeline p; } p[16];
+    struct { VkFormat cf, df; bool st, z; uint8_t mask; VkPipeline p; } p[24];
     unsigned np;
 } g_mc;
 
@@ -1588,11 +1597,11 @@ static VkShaderModule mc_module(HleShaderStage st, const char *src)
     return m;
 }
 
-static VkPipeline mc_pipe(VkFormat cf, VkFormat df, bool st, uint8_t mask)
+static VkPipeline mc_pipe(VkFormat cf, VkFormat df, bool st, uint8_t mask, bool z)
 {
     for (unsigned i = 0; i < g_mc.np; i++) {
         if (g_mc.p[i].cf == cf && g_mc.p[i].df == df && g_mc.p[i].st == st &&
-            g_mc.p[i].mask == mask) {
+            g_mc.p[i].mask == mask && g_mc.p[i].z == z) {
             return g_mc.p[i].p;
         }
     }
@@ -1634,18 +1643,19 @@ static VkPipeline mc_pipe(VkFormat cf, VkFormat df, bool st, uint8_t mask)
         .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
         .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT };
     VkPipelineDepthStencilStateCreateInfo dsi = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+        .depthTestEnable = z, .depthWriteEnable = z, .depthCompareOp = VK_COMPARE_OP_ALWAYS };
     VkPipelineColorBlendAttachmentState cba = { .colorWriteMask = mask };
     VkPipelineColorBlendStateCreateInfo cb = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
-        .attachmentCount = 1, .pAttachments = &cba };
+        .attachmentCount = cf ? 1 : 0, .pAttachments = &cba };
     VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
     VkPipelineDynamicStateCreateInfo dy = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
         .dynamicStateCount = 2, .pDynamicStates = dyn };
     VkPipelineRenderingCreateInfo ri = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
-        .colorAttachmentCount = 1, .pColorAttachmentFormats = &cf,
+        .colorAttachmentCount = cf ? 1 : 0, .pColorAttachmentFormats = &cf,
         .depthAttachmentFormat = df, .stencilAttachmentFormat = st ? df : VK_FORMAT_UNDEFINED };
     VkGraphicsPipelineCreateInfo gci = {
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .pNext = &ri,
@@ -1657,8 +1667,27 @@ static VkPipeline mc_pipe(VkFormat cf, VkFormat df, bool st, uint8_t mask)
     if (T.vkCreateGraphicsPipelines(g_hvk.dev, VK_NULL_HANDLE, 1, &gci, NULL, &p) != VK_SUCCESS) {
         return VK_NULL_HANDLE;
     }
-    g_mc.p[g_mc.np++] = (typeof(g_mc.p[0])){ cf, df, st, mask, p };
+    g_mc.p[g_mc.np++] = (typeof(g_mc.p[0])){ cf, df, st, z, mask, p };
     return p;
+}
+
+/* HLE_QUIRK_LRZ_OLD, in a pass just begun: no pixel is inside the scissor */
+static void lrz_off_draw(VkCommandBuffer cb, const HleVkSurf *rt, const HleVkSurf *ds)
+{
+    VkPipeline p = mc_pipe(rt ? rt->fmt : VK_FORMAT_UNDEFINED, ds->fmt,
+                           (ds->aspect & VK_IMAGE_ASPECT_STENCIL_BIT) != 0, 0, true);
+    if (!p) {
+        return;
+    }
+    const VkViewport v = { 0, 0, (float)ds->w, (float)ds->h, 0.0f, 1.0f };
+    const VkRect2D none = { { 0, 0 }, { 0, 0 } };
+    const float black[4] = { 0 };
+    T.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+    T.vkCmdPushConstants(cb, g_mc.pl, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(black), black);
+    T.vkCmdSetViewport(cb, 0, 1, &v);
+    T.vkCmdSetScissor(cb, 0, 1, &none);
+    T.vkCmdDraw(cb, 3, 1, 0, 0);
+    hle_draw_state_lost();
 }
 
 /* Xbox D3DCLEAR_TARGET_R/G/B/A (0x10/0x20/0x40/0x80) as a Vulkan write mask
@@ -1679,7 +1708,7 @@ static bool clear_masked(const HleCmdClear *c, HleVkSurf *rt, HleVkSurf *ds, uin
 {
     bool st = ds && (ds->aspect & VK_IMAGE_ASPECT_STENCIL_BIT);
     VkPipeline p = mc_pipe(rt->fmt, ds ? ds->fmt : VK_FORMAT_UNDEFINED, st,
-                           clear_mask(flags, rt));
+                           clear_mask(flags, rt), false);
     if (!p) {
         return false;
     }
@@ -1817,6 +1846,7 @@ static void cmd_clear(const HleCmdClear *c)
         hle_draw_set0_lost();
         if (ds && (flags & (HLE_CLEAR_ZBUFFER | HLE_CLEAR_STENCIL))) {
             hle_surf_written(ds);
+            ds->lrz_old |= (flags & HLE_CLEAR_ZBUFFER) != 0;
         }
     }
 }
@@ -2503,6 +2533,7 @@ static void cmd_copy(const HleCmdCopy *c)
     hle_surf_transition(cb, s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     hle_surf_level_dst(cb, d, d->d.parent ? 0 : c->dst_level);    /* (a level of its own: mips_of_targets) */
     hle_surf_written(d);
+    d->lrz_old = true;
     if (s->fmt == d->fmt && k == kd) {
         VkCopyImageInfo2 ci = {
             .sType = VK_STRUCTURE_TYPE_COPY_IMAGE_INFO_2,
@@ -2648,6 +2679,7 @@ static void cmd_zwrite(const HleCmdZWrite *c)
         return;
     }
     hle_surf_written(d);
+    d->lrz_old = true;
     HLE_RUN_STATIC(unsigned, s_logged, 0)
     if (!s_logged++) {
         hle_log("xbased-hle-back", "zwrite: colour surface %u's words (%ux%u at %ux) as depth surface %u's "
@@ -3022,7 +3054,7 @@ static void *render_thread(void *opaque)
     return NULL;
 }
 
-/* Whether a draw may join strips with primitive restart (HleCmdDraw.restart) */
+/* Whether joined strips are kept apart by primitive restart (HleCmdDraw.restart), or sewn (pb/strips.h) */
 bool hle_back_restart_ok(void)
 {
     return g_hvk.caps.eds2;
@@ -3097,7 +3129,7 @@ int hle_back_init(void)
     }
     hle_event_init(&g_back.kick, false);
     hle_sem_init(&g_back.ended, 0);
-    hle_barrier_set_waiter(hle_tl_completed, hle_tl_wait);
+    hle_barrier_set_waiter(hle_tl_completed, hle_tl_wait, hle_tl_wait_for);
     hle_thread_create(&g_back.thread, "hle.render", render_thread, NULL,
                        HLE_THREAD_DETACHED);
     g_back.running = true;

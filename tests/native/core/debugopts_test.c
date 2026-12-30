@@ -54,6 +54,7 @@ int main(void)
     CHECK(!nc_debug_on("dsprec", "1") && nc_debug_on("dsprec", "0"));
     CHECK(!nc_debug_on("visible", "0") && nc_debug_on("visible", "1"));
     CHECK(!nc_debug_on("audiostats", "0") && nc_debug_on("audiostats", "1"));
+    CHECK(!nc_debug_on("hrtf", "1") && nc_debug_on("hrtf", "0"));
     CHECK(nc_debug_on("interpreters", "0") && nc_debug_on("interpreters", "2"));
     CHECK(nc_debug_on("asyncbuild", "0") && nc_debug_on("gpu", "1"));
     CHECK(nc_debug_on("quirks", "+no_gpl") && !nc_debug_on("quirks", ""));
