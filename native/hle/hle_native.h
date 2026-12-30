@@ -37,9 +37,9 @@ void nc_hle_end(void);
 bool nc_hle_gpu_init(char *why, size_t n);
 /* The app's first screen up, no run: the shaders every title draws by while
  * its own are built, made in the background (their first build takes a driver
- * seconds; later starts have them from their cache). Any thread, more than
- * once is fine. */
-void nc_hle_warm(void);
+ * seconds; later starts have them from their cache), a 2D draw's too where
+ * the user's scale is over 1. Any thread, more than once is fine. */
+void nc_hle_warm(int scale);
 /* The device lost in this process (it stays lost): why, else NULL. */
 const char *nc_hle_gpu_lost_why(void);
 

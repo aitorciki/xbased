@@ -9,6 +9,8 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -200,6 +202,75 @@ public class XbasedActivity extends SDLActivity {
         } catch (RuntimeException e) {
             return "";
         }
+    }
+
+    /** native (sounddev.c): the sound devices there now that a game's sound can go to (what "out")
+     *  or that hear ("in"), a line each: its id, its channels (0: not known) and its name. One of
+     *  its own (a headset's), or @speaker, @wired, @hdmi, @usb, @bt or @mic, which the menu says in
+     *  its language: the system gives the phone's model for those. */
+    public String soundDevices(String what) {
+        final StringBuilder sb = new StringBuilder();
+        try {
+            final boolean in = what.equals("in");
+            final AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            boolean mic = false;
+            for (AudioDeviceInfo d : am.getDevices(in ? AudioManager.GET_DEVICES_INPUTS : AudioManager.GET_DEVICES_OUTPUTS)) {
+                String kind;
+                boolean named = false;
+                switch (d.getType()) {
+                    case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER:
+                        kind = "@speaker";
+                        break;
+                    case AudioDeviceInfo.TYPE_WIRED_HEADSET:
+                    case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+                    case AudioDeviceInfo.TYPE_LINE_ANALOG:
+                    case AudioDeviceInfo.TYPE_AUX_LINE:
+                        kind = "@wired";
+                        break;
+                    case AudioDeviceInfo.TYPE_HDMI:
+                    case AudioDeviceInfo.TYPE_HDMI_ARC:
+                    case AudioDeviceInfo.TYPE_HDMI_EARC:
+                        kind = "@hdmi";
+                        break;
+                    case AudioDeviceInfo.TYPE_USB_DEVICE:
+                    case AudioDeviceInfo.TYPE_USB_HEADSET:
+                    case AudioDeviceInfo.TYPE_USB_ACCESSORY:
+                    case AudioDeviceInfo.TYPE_DOCK:
+                    case AudioDeviceInfo.TYPE_DOCK_ANALOG:
+                        kind = "@usb";
+                        named = true;
+                        break;
+                    case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
+                    case AudioDeviceInfo.TYPE_BLE_HEADSET:
+                    case AudioDeviceInfo.TYPE_BLE_SPEAKER:
+                    case AudioDeviceInfo.TYPE_HEARING_AID:
+                        kind = "@bt";
+                        named = true;
+                        break;
+                    case AudioDeviceInfo.TYPE_BUILTIN_MIC:
+                        if (mic) {
+                            continue;       /* (each hole of the phone's is one) */
+                        }
+                        mic = true;
+                        kind = "@mic";
+                        break;
+                    default:
+                        continue;           /* the earpiece, the calls', the radio's, the system's own */
+                }
+                final CharSequence name = named ? d.getProductName() : null;
+                if (name != null && name.length() != 0 && !name.toString().equals(Build.MODEL)) {
+                    kind = name.toString().replace('\n', ' ').trim();
+                }
+                int channels = 0;
+                for (int c : d.getChannelCounts()) {
+                    channels = Math.max(channels, c);
+                }
+                sb.append(d.getId()).append(' ').append(channels).append(' ').append(kind).append('\n');
+            }
+        } catch (RuntimeException e) {
+            /* (the system's default alone) */
+        }
+        return sb.toString();
     }
 
     private Paint mGlyphPaint;

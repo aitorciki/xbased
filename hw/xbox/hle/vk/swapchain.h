@@ -180,7 +180,13 @@ void hle_present_set_bfi(uint32_t n);
  * picture that missed its refresh shown at once, torn; on while the beam
  * simulator runs): applied at the next frame */
 void hle_present_set_vsync(int mode);
-/* The frame rate shown in the window's corner, 0 none (any thread). */
+/* The frame rate shown in the window's corner, 0 none (any thread): digits
+ * HLE_OSD_H of the window's height tall, HLE_OSD_IN of its shorter side in
+ * from the top and from the side. That clears a phone's rounded corners up
+ * to a radius of 17% of that side (#942): along the diagonal the curve is
+ * 0.29 of its radius in. */
+#define HLE_OSD_H  0.045f
+#define HLE_OSD_IN 0.05f
 void hle_present_set_osd(float fps);
 /* The picture's calibration (#692, hw/xbox/hle/calib.h): RGB range,
  * brightness, contrast, saturation and gamma after the game's own ramp;

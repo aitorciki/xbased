@@ -5,6 +5,7 @@
 #include "native/kernel/irql_code.h"
 #include "native/state/save.h"
 #include "native/dev/dev.h"
+#include "native/dev/usb.h"
 #include "native/core/devenv.h"
 #include "native/core/mmio.h"
 #include "native/core/mods.h"
@@ -2169,6 +2170,9 @@ static bool sysop(void *opaque, NcFrame *f, enum NcSysOp op, unsigned size)
     case NC_SYSOP_HOOK:
         if (nc_x86mmio_hook(k, f, eip)) {
             break;
+        }
+        if (eip == nc_usb_asks_at) {
+            nc_dev_ohci_asked();
         }
         if (k->hle_hook) {
             k->hle_hook(k, f);

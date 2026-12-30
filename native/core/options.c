@@ -15,13 +15,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-void nc_audio_set_channels(int n);  /* dev/apu/out.c */
+void nc_audio_set(int setting);     /* dev/apu/out.c */
 
 /* The variables the options set for the parts that read them at boot (and
  * nc_options_apply's), as the process found them: each run's options start
  * from those, as a fresh process's would, not from the last run's. */
 static const char *const k_env[] = {
-    "NC_RAM_MB", "NC_ARC_REGION", "NC_PAD_MASK", "NC_VOICE", "NC_MU", "XBASED_HLE_UNCAP", "XBASED_HLE_FPSCAP",
+    "NC_RAM_MB", "NC_ARC_REGION", "NC_PAD_MASK", "NC_VOICE", "NC_MU", "NC_USBKBD", "XBASED_HLE_UNCAP",
+    "XBASED_HLE_FPSCAP",
 };
 #define NENV (sizeof(k_env) / sizeof(k_env[0]))
 static bool g_env_kept;
@@ -149,6 +150,13 @@ bool nc_option(NcOptions *o, const char *arg)
         } else {
             unsetenv("NC_MU");
         }
+    } else if ((v = value(arg, "usbkbd="))) {
+        /* a USB keyboard in player 1's controller (dev/usbkbd.c), read at boot */
+        if (atoi(v) != 0) {
+            setenv("NC_USBKBD", "1", 1);
+        } else {
+            unsetenv("NC_USBKBD");
+        }
     } else if ((v = value(arg, "video="))) {
         o->video = (int64_t)strtoul(v, NULL, 16);
     } else if ((v = value(arg, "avpack="))) {
@@ -157,12 +165,17 @@ bool nc_option(NcOptions *o, const char *arg)
                      : !strcmp(v, "scart")  ? NC_AV_PACK_SCART
                                             : NC_AV_PACK_HDTV;  /* vga too: a Chihiro's own only (kernel/ex.c av_pack) */
     } else if ((v = value(arg, "audio="))) {
-        /* stereo, or 5.1: the console set to Dolby Digital and the games'
-         * six channels out (dev/apu/out.c) */
-        const bool surround = !strcmp(v, "5.1");
-        nc_kernel_set_audio(surround);
-        nc_audio_set_channels(surround ? 6 : 2);
-        nc_log("xbased-app", "audio %s", surround ? "5.1 (Dolby Digital)" : "stereo");
+        /* the console's own setting (dev/apu/fold.c), 5.1 its Dolby
+         * Digital: the games' six channels out (dev/apu/out.c) */
+        static const char *const names[] = {[NC_AUDIO_STEREO] = "stereo", [NC_AUDIO_MONO] = "mono",
+                                            [NC_AUDIO_SURROUND] = "surround", [NC_AUDIO_51] = "5.1"};
+        int setting = NC_AUDIO_51;
+        while (setting && strcmp(v, names[setting])) {
+            setting--;
+        }
+        nc_kernel_set_audio(setting);
+        nc_audio_set(setting);
+        nc_log("xbased-app", "audio %s", names[setting]);
     } else if ((v = value(arg, "pal60="))) {
         nc_kernel_set_pal60(atoi(v) != 0);      /* PAL titles at 60 Hz (default) or 50 */
     } else if ((v = value(arg, "lang="))) {

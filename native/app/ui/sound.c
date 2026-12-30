@@ -4,11 +4,9 @@
  * exponential tail and a short echo, a filtered-noise whoosh for a launch.
  */
 #include "native/app/ui/sound.h"
+#include "native/dev/sounddev.h"
 
 #include <SDL3/SDL.h>
-#ifdef XBASED_UWP
-#include "native/compat/uwp/uwp.h"
-#endif
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,7 +14,7 @@
 #define RATE 48000
 
 static struct {
-    SDL_AudioStream *st;
+    NcSound snd;            /* on the games' device (dev/sounddev.c) */
     float *buf[SND_COUNT];
     int len[SND_COUNT];     /* frames */
     bool on;
@@ -123,55 +121,17 @@ static float *make(int which, int *frames)
     return o;
 }
 
-#ifdef XBASED_UWP
-static void open_device(void)
-{
-    const SDL_AudioSpec spec = {SDL_AUDIO_F32, 2, RATE};
-#ifdef XBASED_UWP
-    /* the Xbox: XAudio2 (SDL's device never opens there, uwp_audio.c) */
-    SDL_AudioStream *st = uwp_audio_open(&spec, 0, NULL, NULL);
-#else
-    SDL_AudioStream *st = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
-#endif
-    if (!st) {
-#else
 void snd_init(void)
 {
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-        return;
-    }
     const SDL_AudioSpec spec = {SDL_AUDIO_F32, 2, RATE};
-    S.st = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
-    if (!S.st) {
-#endif
+    if (!nc_sound_open(&S.snd, NC_SOUND_OUT, &spec, 0, NULL, NULL)) {
         return;
     }
     for (int i = 0; i < SND_COUNT; i++) {
         S.buf[i] = make(i, &S.len[i]);
     }
-#ifdef XBASED_UWP
-#ifdef XBASED_UWP
-    uwp_audio_pause(st, false);
-#else
-    SDL_ResumeAudioStreamDevice(st);
-#endif
-    SDL_SetAtomicPointer((void **)&S.st, st);     /* the sounds made first */
-}
-
-
-void snd_init(void)
-{
-#ifndef XBASED_UWP
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-        return;
-    }
-#endif
+    nc_sound_pause(&S.snd, false);
     S.on = true;
-    open_device();
-#else
-    SDL_ResumeAudioStreamDevice(S.st);
-    S.on = true;
-#endif
 }
 
 void snd_enable(bool on)
@@ -181,36 +141,33 @@ void snd_enable(bool on)
 
 void snd_play(int which)
 {
-#ifdef XBASED_UWP
-    SDL_AudioStream *st = (SDL_AudioStream *)SDL_GetAtomicPointer((void **)&S.st);
-    if (!st || !S.on || which < 0 || which >= SND_COUNT) {
+    if (!S.on || which < 0 || which >= SND_COUNT) {
         return;
     }
-    /* a new sound cuts what is still queued: navigation stays crisp */
-    SDL_ClearAudioStream(st);
-    SDL_PutAudioStreamData(st, S.buf[which], S.len[which] * 2 * (int)sizeof(float));
-#else
-    if (!S.st || !S.on || which < 0 || which >= SND_COUNT) {
-        return;
+    SDL_AudioStream *st = nc_sound_hold(&S.snd);
+    if (st) {
+        /* a new sound cuts what is still queued: navigation stays crisp */
+        SDL_ClearAudioStream(st);
+        SDL_PutAudioStreamData(st, S.buf[which], S.len[which] * 2 * (int)sizeof(float));
     }
-    /* a new sound cuts what is still queued: navigation stays crisp */
-    SDL_ClearAudioStream(S.st);
-    SDL_PutAudioStreamData(S.st, S.buf[which], S.len[which] * 2 * (int)sizeof(float));
-#endif
+    nc_sound_release();
+}
+
+static bool playing(void)
+{
+    SDL_AudioStream *st = nc_sound_hold(&S.snd);
+    const bool more = st && SDL_GetAudioStreamQueued(st) > 0;
+    nc_sound_release();
+    return more;
 }
 
 void snd_finish(int max_ms)
 {
-#ifdef XBASED_UWP
-    SDL_AudioStream *st = (SDL_AudioStream *)SDL_GetAtomicPointer((void **)&S.st);
-#else
-    SDL_AudioStream *st = S.st;
-#endif
-    if (!st || SDL_GetAudioStreamQueued(st) <= 0) {
+    if (!playing()) {
         return;
     }
     const Uint64 end = SDL_GetTicks() + (Uint64)max_ms;
-    while (SDL_GetAudioStreamQueued(st) > 0 && SDL_GetTicks() < end) {
+    while (playing() && SDL_GetTicks() < end) {
         SDL_Delay(4);
     }
     SDL_Delay(20);      /* its last piece, in the device's buffer */
@@ -218,13 +175,7 @@ void snd_finish(int max_ms)
 
 void snd_shutdown(void)
 {
-    if (S.st) {
-#ifdef XBASED_UWP
-        uwp_audio_close(S.st);
-#else
-        SDL_DestroyAudioStream(S.st);
-#endif
-    }
+    nc_sound_close(&S.snd);
     for (int i = 0; i < SND_COUNT; i++) {
         free(S.buf[i]);
     }

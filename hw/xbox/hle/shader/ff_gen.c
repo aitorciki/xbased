@@ -38,6 +38,8 @@ bool g_hle_glsl_lodb;                   /* ff.h */
 bool g_hle_glsl_fognan;                 /* ff.h */
 bool g_hle_glsl_mulz_min;               /* ff.h */
 bool g_hle_glsl_regs;                   /* ff.h */
+bool g_hle_glsl_border;
+bool g_hle_glsl_stages;
 bool g_hle_glsl_allin;                  /* ff.h */
 
 const char *hle_mulz_glsl(void)

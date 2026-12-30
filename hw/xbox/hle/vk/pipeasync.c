@@ -49,6 +49,7 @@ typedef struct Job {
     VkPipeline pipe;
     HlePbResult r;
     uint32_t run;                   /* g_pa.run as it was queued: another's now, an orphan's */
+    uint32_t rank;                  /* the lowest is built first */
 } Job;
 
 typedef struct Buf {
@@ -331,8 +332,35 @@ static void *worker(void *opaque)
     return NULL;
 }
 
+/* (mu held, room in the queue) j behind those of its rank */
+static void queue_in(Job *j)
+{
+    unsigned at = g_pa.qn++;
+    for (; at && g_pa.queue[(g_pa.qhead + at - 1) % QUEUE_MAX]->rank > j->rank; at--) {
+        g_pa.queue[(g_pa.qhead + at) % QUEUE_MAX] = g_pa.queue[(g_pa.qhead + at - 1) % QUEUE_MAX];
+    }
+    g_pa.queue[(g_pa.qhead + at) % QUEUE_MAX] = j;
+}
+
+void hle_pipe_hurry(uint64_t hash)
+{
+    hle_mutex_lock(&g_pa.mu);
+    for (unsigned i = 0; i < g_pa.qn; i++) {
+        Job *j = g_pa.queue[(g_pa.qhead + i) % QUEUE_MAX];
+        if (j->hash == hash) {
+            for (; i; i--) {
+                g_pa.queue[(g_pa.qhead + i) % QUEUE_MAX] = g_pa.queue[(g_pa.qhead + i - 1) % QUEUE_MAX];
+            }
+            j->rank = 0;
+            g_pa.queue[g_pa.qhead] = j;
+            break;
+        }
+    }
+    hle_mutex_unlock(&g_pa.mu);
+}
+
 bool hle_pipe_queue(uint64_t hash, const void *key, uint64_t vsh, const uint32_t *tok,
-                    uint32_t nslots)
+                    uint32_t nslots, uint32_t rank)
 {
     if (!g_pa.started) {
         const unsigned nw = hle_pipe_build_threads(true, 2);
@@ -348,11 +376,12 @@ bool hle_pipe_queue(uint64_t hash, const void *key, uint64_t vsh, const uint32_t
     j->key = g_memdup2(key, g_pa.key_size);
     j->tok = tok ? g_memdup2(tok, 16 * nslots) : NULL;
     j->nslots = nslots;
+    j->rank = rank;
     hle_mutex_lock(&g_pa.mu);
     bool ok = g_pa.qn < QUEUE_MAX;
     j->run = g_pa.run;
     if (ok) {
-        g_pa.queue[(g_pa.qhead + g_pa.qn++) % QUEUE_MAX] = j;
+        queue_in(j);
         hle_atomic_inc(&g_pa.inflight);
         hle_cond_signal(&g_pa.cv);
     }

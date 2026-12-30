@@ -96,6 +96,7 @@ static struct {
     bool editing;
     int sel;                /* the editor's control, -1 none */
     int bar_hit;            /* the editor's bar button under a finger */
+    bool dirty;             /* the editor's changes not saved yet */
 } g_tc = {.opacity = 60, .sel = -1, .bar_hit = -1, .player = -2, .menu_btn = true};
 
 void touch_config(const char *mode, int opacity, const char *layout, const char *vibrate, const char *sticks)
@@ -351,8 +352,11 @@ static int bar_hit(float x, float y)
     return -1;
 }
 
+/* What the editor did, written as each finger lifts: left any other way than
+ * by its Done (Back, the app closed), it lost the changes (#946) */
 static void save(void)
 {
+    g_tc.dirty = false;
     char layout[1024] = "";
     size_t n = 0;
     for (int i = 0; i < NCTL; i++) {
@@ -382,6 +386,7 @@ static void save(void)
 static void bar_do(int b)
 {
     const int from = g_tc.sel >= 0 ? g_tc.sel : 0, to = g_tc.sel >= 0 ? g_tc.sel + 1 : NCTL;
+    g_tc.dirty |= b != BAR_DONE;
     switch (b) {
     case BAR_SMALLER:
     case BAR_BIGGER:
@@ -405,7 +410,6 @@ static void bar_do(int b)
         g_tc.sel = -1;
         break;
     case BAR_DONE:
-        save();
         g_tc.editing = false;
         g_tc.sel = -1;
         break;
@@ -539,6 +543,7 @@ bool touch_event(const SDL_Event *e)
             if (c >= 0) {
                 g_tc.dx[c] += x - g_tc.f[k].lx;
                 g_tc.dy[c] += y - g_tc.f[k].ly;
+                g_tc.dirty = true;
             }
             g_tc.f[k].lx = x;
             g_tc.f[k].ly = y;
@@ -576,6 +581,9 @@ bool touch_event(const SDL_Event *e)
                 bar_do(g_tc.bar_hit);
             }
             g_tc.bar_hit = -1;
+            if (g_tc.dirty) {
+                save();
+            }
             return true;
         }
         let_go(c);
@@ -788,7 +796,7 @@ static void draw_all(void)
     const float a = g_tc.opacity / 100.0f;
     for (int i = 0; i < NCTL; i++) {
         if (!hidden(i)) {
-            draw_ctl(i, g_tc.editing ? fmaxf(a, 0.5f) : a);
+            draw_ctl(i, a);
         }
     }
     if (!g_tc.editing) {

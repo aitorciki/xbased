@@ -2,11 +2,13 @@
 
 xbased lists a game's patches under **Games > (a game) > Mods & patches**, each
 one switched on or off for that game; they apply when the game starts. They
-come from two places:
+come from two places, each with its section there:
 
-- `mods/` beside the executable: the ones xbased ships (this folder).
-- `mods/` in your data folder (`~/.local/share/xbased/mods` on Linux, beside
-  the executable on Windows): your own. Put patches you download there.
+- Patch database: `mods/` beside the executable, the ones xbased ships (this
+  folder).
+- Added patches: `mods/` in your data folder (`~/.local/share/xbased/mods` on
+  Linux, beside the executable on Windows), your own. Put patches you
+  download there.
 
 ```
 mods/

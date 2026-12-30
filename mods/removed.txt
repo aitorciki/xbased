@@ -2,6 +2,7 @@
 # release's executable, or one the game breaks with): <title id>/<file> <size>
 # <FNV-1a 64>, deleted at start while unchanged (native/app/win_mods.c)
 4156002B/60 FPS.ips 19 7f37253e92de4056
+41560035/60 FPS.ips 28 2a222df429646e49
 4156003B/480p.ips 29 d2ec2da544ba6897
 41560047/60 FPS.ips 15 238dbfb93007171e
 41560058/480p.ips 16 a1019b236f963f75

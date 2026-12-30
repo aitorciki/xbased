@@ -58,7 +58,7 @@ static void test_text(void)
     n = hle_uber_vs_glsl(buf, sizeof(buf), 2, 2);
     HT_CHECK(n > 0 && n == strlen(buf));
     HT_CHECK(strstr(buf, "in vec4 vin") == NULL && strstr(buf, "uvec4 mvp[4];") != NULL);
-    HT_CHECK(strstr(buf, "uintBitsToFloat(pc.mvp[2]).y") != NULL && strstr(buf, "uint p = pc.mvp[b >> 2]") != NULL);
+    HT_CHECK(strstr(buf, "uintBitsToFloat(pc.mvp[2]).y") != NULL && strstr(buf, "uint p = pick(pc.mvp[b >> 2], b & 3u)") != NULL);
     dump("uber_pull.vert");
     /* an array's word of the push block: 10 to 15, then 1 to 5, the fog's six values then one */
     HT_CHECK(strstr(buf, "b = a < 6u ? 10u + a : a - 5u;") != NULL);

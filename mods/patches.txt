@@ -8,7 +8,6 @@
 41430019/60 FPS.ips 15 98a81128126f8baf
 41560006/Widescreen 16-9.ips 16 8cd15d3d6ff148e9
 41560035/480p.ips 25 deca1386c15722fa
-41560035/60 FPS.ips 28 2a222df429646e49
 41560051/60 FPS (60 FPS Patch).ips 14 c6d905b75ea302b0
 4156005D/60 FPS.ips 21 3efbe515f515ffd5
 41590002/60 FPS.ips 14 0291a8f5be20f20c
@@ -119,3 +118,689 @@
 56550041/Widescreen 16-9 (Rendering Issues).ips 40 7a7897e29adf507c
 5655004A/60 FPS.ips 14 28b9dc0ae5593ce6
 56560025/60 FPS (Apply to swat.xbe).ips 20 05687faf969ac2bf
+# The others that come with xbased, by their names (tools/db/list_mods.py):
+# .JMP patches and mods
+00000000/Masters of the Universe - He-Man - Defender of Grayskull {Misc} (PROTOTYPE) [OldGreenAndWise].JMP
+41430004/Turok Evolution {Misc} (All Regions) [Jao12345].JMP
+41430004/Turok Evolution {Widescreen} (All Regions) [Esppiral].JMP
+41430005/Vexx {Widescreen} (All Regions) [Author Unknown].JMP
+41430005/Vexx {Widescreen} (All Regions) [Esppiral].JMP
+41430014/XGRA - Extreme G Racing Association {480i Fix} (NTSC) [Zorlon].JMP
+41430014/XGRA - Extreme G Racing Association {480i Fix} (PAL) [Sifaw99].JMP
+41430016/Alias {720p} (NTSC) [Silverrock].JMP
+41430016/Alias {Misc} (NTSC) [Jao12345].JMP
+41430017/Dakar 2 {480i Fix} (GLOBAL) [Sifaw99].JMP
+41430018/All-Star Baseball '04 featuring Derek Jeter {Misc} (NTSC) [Zorlon].JMP
+41430019/Burnout 2 - Point of Impact {720p} (All Regions) [Author Unknown].JMP
+41430019/Burnout 2 - Point of Impact {720p} (NTSC) [Author Unknown].JMP
+41430019/Burnout 2 - Point of Impact {Misc} (All Regions) [Jao12345].JMP
+41480002/Playboy - The Mansion {720p} (NTSC) [SPPV].JMP
+41500001/Tenerezza {Widescreen} (JPN) [Esppiral].JMP
+41540004/Galleon {720p} (NTSC+JPN) [Author Unknown].JMP
+41540004/Galleon {Widescreen} (NTSC+JPN) [Esppiral].JMP
+41560001/Tony Hawk's Pro Skater 2X {Widescreen} (NTSC) [Esppiral].JMP
+41560004/Tony Hawk's Pro Skater 3 {720p} (NTSC) [xtraacex].JMP
+41560004/Tony Hawk's Pro Skater 3 {Widescreen} (All Regions) [Esppiral].JMP
+41560005/Blade II {720p} (NTSC) [Silverrock].JMP
+41560005/Blade II {Widescreen} (PAL) [Esppiral].JMP
+41560006/Spider-Man {Widescreen} (NTSC) [Esppiral].JMP
+41560007/X-Men - Next Dimension {Widescreen} (NTSC) [Esppiral].JMP
+41560008/X2 - Wolverine's Revenge {720p} (NTSC) [SPPV].JMP
+41560008/X2 - Wolverine's Revenge {Widescreen} (All Regions) [Esppiral].JMP
+4156000A/DOUBLE-S.T.E.A.L (Wreckless - The Yakuza Missions) {720p} (NTSC) [SPPV].JMP
+4156000C/DOUBLE-S.T.E.A.L (Wreckless - The Yakuza Missions) {Widescreen} (Multi) [Esppiral].JMP
+41560010/Return to Castle Wolfenstein - Tides of War {Widescreen} (NTSC) [Nemesis2000].JMP
+41560015/Star Wars - Jedi Knight II - Jedi Outcast {720p} (PAL) [Silverrock].JMP
+4156001E/X-Men Legends {50 FPS} (PAL-Fr,De) [bhdeveloper1].JMP
+4156001E/X-Men Legends {60 FPS} (NTSC) [bhdeveloper1].JMP
+41560020/DOOM 3 {720p} (All Regions) [Silverrock].JMP
+41560026/Tenchu - Return from Darkness {Widescreen} (NTSC) [Nemesis2000].JMP
+4156002A/Call of Duty - Finest Hour {720p} (GLOBAL) [Author Unknown].JMP
+4156002A.1/matfx-uvanim/
+4156002A.3/matfx-uvanim/
+4156002B/SPIDER-MAN 2 {720p} (GLOBAL) [Colin Hughes].JMP
+4156002B/Spider-Man 2 {Misc} (GLOBAL) [JerodPeterson].JMP
+4156002B/Spider-Man 2 {Widescreen} (Global) [Esppiral].JMP
+41560035/Ultimate Spider-Man {480i Fix} (All Regions) [Zorlon].JMP
+41560035/Ultimate Spider-Man {480i Fix} (GLOBAL) [Sifaw99].JMP
+41560035/Ultimate Spider-Man {Misc} (All Regions) [Jao12345].JMP
+41560035.1/60 FPS/
+41560037/Shrek 2 {720p} (NTSC-JPN) [CT24].JMP
+41560037/Shrek 2 {720p} (PAL) [CT24].JMP
+4156003B/DreamWorks - Madagascar {480i Fix} (All Regions) [SPPV].JMP
+4156003B/DreamWorks - Madagascar {720p} (NTSC-PAL) [SPPV].JMP
+4156003E/Cabela's Big Game Hunter 2005 Adventures {720p} (GLOBAL) [Lexx].JMP
+41560042/Greg Hastings' Tournament Paintball {Misc} (GLOBAL) [Zorlon].JMP
+41560045/True Crime - New York City {720p} (NTSC) [SPPV].JMP
+41560045/True Crime - New York City {Misc} (NTSC) [Zorlon].JMP
+41560047/X-Men Legends 2 - Rise of Apocalypse {Misc} (All Regions) [Jao12345].JMP
+41560048/DreamWorks - Shrek - Super Slam {720p} (All Regions) [CT24].JMP
+4156004E/DOOM 3 Resurrection of Evil {720p} (NTSC) [SPPV].JMP
+41560051/Call of Duty 2 - Big Red One {720p} (GLOBAL) [Silverrock].JMP
+41560051/Call of Duty 2 - Big Red One {Misc} (All Regions) [Jao12345].JMP
+41560057/Greg Hastings' Tournament Paintball - Max'd {Misc} (GLOBAL) [Jay].JMP
+41560058/DreamWorks - Over the Hedge {480i Fix} (GLOBAL) [Sifaw99].JMP
+4156005C/Marvel Ultimate Alliance {Misc} (Global) [Jao12345].JMP
+4156005D/Call of Duty 3 {720p} (GLOBAL) [Silverrock].JMP
+4156005D/Call of Duty 3 {Misc} (All Regions) [Jao12345].JMP
+4156005E/Tony Hawk's Project 8 {720p} (GLOBAL) [Hellraiser988].JMP
+42410001/Digimon Rumble Arena 2 {Widescreen} (NTSC) [Nemesis2000].JMP
+42410002/Digimon World 4 {720p} (NTSC) [icup321].JMP
+42410002/Digimon World 4 {Widescreen} (Multi Region) [icup321].JMP
+42410002/Digimon World 4 {Widescreen} (NTSC) [Nemesis2000].JMP
+424D0001/Chase - Hollywood Stunt Driver {720p} (NTSC) [Author Unknown].JMP
+424D0003/Wallace & Gromit in Project Zoo {720p} (PAL) [Sifaw99].JMP
+424D0006/Carmen Sandiego - The Secret of the Stolen Drums {720p} (NTSC) [SPPV].JMP
+42530001/The Elder Scrolls III - Morrowind {Widescreen} (NTSC) [Esppiral].JMP
+42530005/The Elder Scrolls III - Morrowind - Game of the Year Edition {720p} (NTSC) [Jay].JMP
+42530005/The Elder Scrolls III - Morrowind - Game of the Year Edition {720p} (NTSC) [Silverrock].JMP
+42530006/IHRA Drag Racing 2004 {720p} (NTSC) [SPPV].JMP
+42530007/Call of Cthulhu - Dark Corners of the Earth {720p - Alt} (All Regions) [Author Unknown].JMP
+42530007/Call of Cthulhu - Dark Corners of the Earth {720p} (All Regions) [Author Unknown].JMP
+42530007/Call of Cthulhu - Dark Corners of the Earth {Widescreen} (All Regions) [Nemesis2000].JMP
+4253000F/High Rollers Casino {480i Fix} (NTSC) [Zorlon].JMP
+42530014/AMF Xtreme Bowling {Widescreen} (PAL) [Esppiral].JMP
+42560001/TRON 2.0 - Killer App {Widescreen} (Global) [Nemesis2000].JMP
+42560002/Disney's Chicken Little {720p} (GLOBAL) [icup321].JMP
+42560002/Disney's Chicken Little {Widescreen} (GLOBAL) [icup321].JMP
+43430001/Genma Onimusha {Widescreen} (NTSC) [Nemesis2000].JMP
+43430002/Steel Battalion {Misc} (JPN) [Quentin LM].JMP
+43430002/Steel Battalion {Misc} (NTSC) [Quentin LM].JMP
+43430002/Steel Battalion {Misc} (PAL) [Quentin LM].JMP
+43430003/Dino Crisis 3 {720p} (NTSC) [Hellraiser988].JMP
+43430003/Dino Crisis 3 {720p} (PAL) [Silverrock].JMP
+43430003/Dino Crisis 3 {Widescreen} (NTSC) [Nemesis2000].JMP
+43430007/Marvel vs. Capcom 2 - New Age of Heroes {Widescreen} (NTSC) [Nemesis2000].JMP
+43430008/Capcom vs. SNK 2 EO {Widescreen} (NTSC) [Nemesis2000].JMP
+4343000E/Auto Modellista {Widescreen} (NTSC+JPN) [Jay].JMP
+4343000E/Auto Modellista {Widescreen} (NTSC+JPN) [Nemesis2000].JMP
+43430013/Final Fight - Streetwise {480i Fix} (NTSC) [Author Unknown].JMP
+43430013/Final Fight - Streetwise {720p} (NTSC) [Author Unknown].JMP
+43430013/Final Fight - Streetwise {720p} (NTSC) [SPPV].JMP
+43430013/Final Fight - Streetwise {Widescreen} (PAL) [Nemesis2000].JMP
+43430014/Without Warning {Misc} (Global) [Jao12345].JMP
+43430014/Without Warning {Widescreen} (Global) [Esppiral].JMP
+43430015/BeatDown - Fists of Vengeance {720p} (NTSC) [Silverrock].JMP
+43430015/BeatDown - Fists of Vengeance {Widescreen} (NTSC) [FrankyBuster].JMP
+43430015/BeatDown - Fists of Vengeance {Widescreen} (NTSC) [Nemesis2000].JMP
+43430016/Darkwatch {480i Fix} (NTSC) [Author Unknown].JMP
+43430016/Darkwatch {480i Fix} (NTSC) [Sifaw99].JMP
+43430016/Darkwatch {720p} (NTSC) [Silverrock].JMP
+43430016/Darkwatch {Widescreen} (NTSC) [Nemesis2000].JMP
+43430018/Capcom Classics Collection Vol. 1 {720p} (GLOBAL) [SPPV].JMP
+434D0001/Colin McRae Rally 3 {480i Fix} (JPN) [Author Unknown].JMP
+434D0001/Colin McRae Rally 3 {480i Fix} (NTSC) [Author Unknown].JMP
+434D0001/Colin McRae Rally 3 {480i Fix} (NTSC) [Shanafan].JMP
+434D0001/Colin McRae Rally 3 {480i Fix} (PAL) [Progscan].JMP
+434D0006/IndyCar Series {480i Fix} (NTSC) [Zorlon].JMP
+434D0008/World War II - Prisoner of War {720p} (NTSC) [Silverrock].JMP
+434D0011/TOCA Race Driver 2 {Misc} (NTSC) [Zorlon].JMP
+434D0024/IndyCar Series 2005 {Misc} (NTSC) [Zorlon].JMP
+434D0027/American Idol {720p} (PROTOTYPE) [SPPV].JMP
+434D002B/Colin McRae Rally 2005 {720p} (PAL) [Author Unknown].JMP
+434D0046/LMA Manager 2005 (BDFL) (Roger Lemerre) {Misc} (PAL) [Author Unknown].JMP
+434D0050/TOCA Race Driver 3 {Misc} (Global) [Zorlon].JMP
+434D0050/TOCA Race Driver 3 {Widescreen} (All Regions) [Esppiral].JMP
+434D0052/Worms 4 - Mayhem {720p} (PAL) [Silverrock].JMP
+434D005A/Operation Flashpoint - Elite {Misc} (Global) [Jao12345].JMP
+434D005A/Operation Flashpoint - Elite {Misc} (Global) [Zorlon].JMP
+43560001/Kabuki Warriors {720p} (NTSC) [SPPV].JMP
+43560001/Kabuki Warriors {Widescreen} (NTSC) [Esppiral].JMP
+43560007/Future Tactics - The Uprising {720p} (NTSC) [SPPV].JMP
+43560007/Future Tactics - The Uprising {720p} (PAL) [Lexx].JMP
+44430002/Arx Fatalis {720p} (NTSC+PAL) [Author Unknown].JMP
+44430003/Painkiller - Hell Wars {720p} (NTSC) [Silverrock].JMP
+44430003/Painkiller - Hell Wars {Widescreen} (NTSC) [Nemesis2000].JMP
+45410001/Madden NFL 2002 {Misc} (NTSC) [OldGreenAndWise].JMP
+45410002/EA Sports - NASCAR Thunder 2002 (NTSC) [OldGreenAndWise].JMP
+45410005/Batman Begins {21x9 & 60FPS} (PAL) [Esppiral].JMP
+4541000A/Knockout Kings 2002 {Widescreen} (NTSC) [Esppiral].JMP
+4541000D/007 - Agent Under Fire {480i Fix} (NTSC) [Author Unknown].JMP
+4541000D/007 - Agent Under Fire {720p} (NTSC) [Author Unknown].JMP
+4541000D/007 - Agent Under Fire {Misc} (NTSC) [theboy181].JMP
+45410011/Cel Damage {720p} (NTSC) [Silverrock].JMP
+45410012/Buffy - The Vampire Slayer {480i Fix} (All Regions) [Sifaw99].JMP
+45410012/Buffy - The Vampire Slayer {Widescreen} (All Regions) [Esppiral].JMP
+45410013/The Simpsons - Road Rage {Widescreen} (NTSC) [Esppiral].JMP
+45410015/Pirates - The Legend of Black Kat {720p} (NTSC) [Author Unknown].JMP
+4541001A/Medal of Honor - Frontline {Widescreen} (NTSC) [Nemesis2000].JMP
+45410028/Need for Speed - Hot Pursuit 2 {Widescreen} (NTSC) [Part 1 of 2] [Nemesis2000].JMP
+45410028/Need for Speed - Hot Pursuit 2 {Widescreen} (NTSC) [Part 2 of 2] [Nemesis2000].JMP
+45410029/TY the Tasmanian Tiger {Misc} (All Regions) [theboy181].JMP
+4541002A/Freedom Fighters {Misc} (Multi) [Esppiral].JMP
+4541002E/Freedom Fighters {Misc} (All Regions) [Jao12345].JMP
+45410039/Bionicle {480i Fix} (Multi) [Zorlon].JMP
+45410039/Bionicle {Widescreen} (PAL) [Nemesis2000].JMP
+4541003E/The Lord of the Rings - The Return of the King {Widescreen} (NTSC) [Nemesis2000].JMP
+4541003F/Medal of Honor - Rising Sun {720p} (NTSC) [Silverrock].JMP
+4541003F/Medal of Honor - Rising Sun {Misc} (All Regions) [Jao12345].JMP
+4541003F/Medal of Honor - Rising Sun {Widescreen} (NTSC) [Nemesis2000].JMP
+45410042/007 - Everything or Nothing (James Bond) {480i Fix} (NTSC) [Author Unknown].JMP
+45410042/007 - Everything or Nothing (James Bond) {720p} (NTSC) [Author Unknown].JMP
+45410043/The Sims - Bustin' Out {Misc} (PAL) [Zorlon].JMP
+45410047/Need For Speed - Underground {Misc} (All Regions) [Jao12345].JMP
+45410047/Need for Speed - Underground {Widescreen} (NTSC) [Nemesis2000].JMP
+45410049/Def Jam - Fight for NY {Widescreen} (NTSC) [Nemesis2000].JMP
+4541004C/Harry Potter and the Prisoner of Azkaban {Misc} (All Regions) [JCRocky5].JMP
+4541005A/Need For Speed - Underground 2 {Misc} (All Regions) [Jao12345].JMP
+4541005A/Need for Speed - Underground 2 {Widescreen} (NTSC) [Nemesis2000].JMP
+4541005B.1/120fps/
+4541005C/Catwoman {480i Fix} (PAL) [Sifaw99].JMP
+4541005D/GoldenEye - Rogue Agent {Misc} (All Regions) [Jao12345].JMP
+4541005D/Goldeneye - Rogue Agent {720p} (NTSC) [Silverrock].JMP
+4541005E/Medal of Honor - European Assault {720p} (NTSC) [Silverrock].JMP
+4541005E/Medal of Honor - European Assault {Misc} (All Regions) [Jao12345].JMP
+4541005E.2/60fps/
+4541005F/The Lord of the Rings - The Third Age {Widescreen} (NTSC) [Nemesis2000].JMP
+45410077/Harry Potter and the Goblet of Fire {720p} (NTSC) [Silverrock].JMP
+45410079/007 - From Russia With Love (James Bond) {Widescreen} (NTSC) [Nemesis2000].JMP
+4541007B/Need For Speed - Most Wanted - Black Edition {Misc} (All Regions) [Jao12345].JMP
+4541007B/Need for Speed - Most Wanted {Widescreen} (NTSC) [Nemesis2000].JMP
+4541007D/The Godfather {720p} (NTSC) [SPPV].JMP
+4541007D/The Godfather {Widescreen} (PAL) [Esppiral].JMP
+4541007E/EA Sports - Tiger Woods PGA Tour 06 {720p} (NTSC) [SPPV].JMP
+45410083/Black {720p} (NTSC) [x720p].JMP
+45410083/Black {720p} (PAL) [x720p].JMP
+45410083/Black {Widescreen} (NTSC) [Nemesis2000].JMP
+45410083/Black {Widescreen} (PAL) [Nemesis2000].JMP
+45410091/Half-Life 2 {720p - Upscale} (GLOBAL) [Felipe_Developer].JMP
+45410091/Half-Life 2 {720p} (GLOBAL) [Silverrock].JMP
+4541009E/Need for Speed - Carbon {Misc} (All Regions) [Jao12345].JMP
+45410389/Batman Begins {720p} (NTSC) [Silverrock].JMP
+45410389/Batman Begins {Misc} (NTSC) [Jao12345].JMP
+4541038A/Marvel Nemesis - Rise Of The Imperfects {720p} (NTSC) [SPPV].JMP
+45430004/Heroes of the Pacific (All Regions) [Sifaw99].JMP
+454C0001/American McGee Presents - Scrapland {720p} (NTSC+PAL) [Silverrock].JMP
+454D0001/Antz - Extreme Racing {480 Fix} (PAL) [Zorlon].JMP
+454D0004/Ghost Master - The Gravenville Chronicles {720p} (PAL) [x720p].JMP
+454D0005/Starsky & Hutch {Widescreen} (PAL) [Esppiral].JMP
+454D0009/FlatOut (Xplosiv) {720p} (NTSC+JPN) [SPPV].JMP
+454D0009/FlatOut (Xplosiv) {720p} (NTSC+JPN) [Silverrock].JMP
+454D0009/FlatOut (Xplosiv) {Misc} (All Regions) [Jao12345].JMP
+454D0009/FlatOut (Xplosiv) {Widescreen} (PAL) [Nemesis2000].JMP
+454D000A/Mashed - Drive to Survive {480i Fix} (PAL) [Zorlon].JMP
+454D000A/Mashed - Drive to Survive {Widescreen} (PAL) [Esppiral].JMP
+454D0016/Bad Boys - Miami Takedown {Widescreen} (NTSC) [Esppiral].JMP
+454D001B/Mashed - Fully Loaded {480i Fix} (NTSC) [Sifaw99].JMP
+454D001B/Mashed - Fully Loaded {480i Fix} (PAL) [Zorlon].JMP
+454D0020/FlatOut 2 {Misc} (All Regions) [Jao12345].JMP
+45530004/Thief - Deadly Shadows {720p} (NTSC) [CT24].JMP
+45530004/Thief - Deadly Shadows {720p} (PAL) [CT24].JMP
+45530006/Blood Omen 2 {720p} (NTSC) [CT24].JMP
+45530006/Blood Omen 2 {720p} (PAL) [CT24].JMP
+45530006/Blood Omen 2 {720p} (PAL-De) [CT24].JMP
+45530006/Blood Omen 2 {720p} (PAL-Fr,It,Es) [CT24].JMP
+45530006/Blood Omen 2 {Widescreen} (All Regions) [Jay].JMP
+45530006/Blood Omen 2 {Widescreen} (NTSC) [Nemesis2000].JMP
+45530009/Hitman 2 - Silent Assassin {480i Fix} (Multi Region) [Zorlon].JMP
+45530009/Hitman 2 - Silent Assassin {Misc} (All Regions) [Jao12345].JMP
+4553000A/TimeSplitters 2 {Widescreen} (NTSC) [Nemesis2000].JMP
+4553000F/Legacy of Kain - Defiance {Misc} (NTSC) [Nemesis2000].JMP
+45530011/Whiplash {Widescreen} (All Regions) [Nemesis2000].JMP
+45530012/Hitman - Contracts {480i Fix} (All Regions) [Zorlon].JMP
+45530012/Hitman - Contracts {Misc} (All Regions) [Jao12345].JMP
+45530012/Hitman - Contracts {Widescreen} (All Regions) [Sifaw99].JMP
+45530013/Shellshock - NAM '67 {480i Fix} (GLOBAL) [Sifaw99].JMP
+45530019/Project - Snowblind {Misc} (NTSC-JPN) [Jao12345].JMP
+46490002/Futurama {Widescreen} (PAL) [Esppiral].JMP
+46530002/Otogi - Myth of Demons {Misc} (Multi) [theboy181].JMP
+46530002/Otogi - Myth of Demons {Widescreen} (NTSC) [Nemesis2000].JMP
+46530002.2/60fps/
+46530003/Thousand Land {Misc} (JAPAN) [MrRichard999].JMP
+46530003/Thousand Land {Widescreen} (JPN) [Esppiral].JMP
+46530004/Otogi 2 - Immortal Warriors {720p} (NTSC) [Author Unknown].JMP
+46530004/Otogi 2 - Immortal Warriors {Widescreen} (NTSC) [Nemesis2000].JMP
+46530004.2/60fps/
+46530006/Metal Wolf Chaos {Widescreen} (JPN) [Nemesis2000].JMP
+47560001/Pariah {720p} (GLOBAL) [Author Unknown].JMP
+47560001/Pariah {Widescreen} (GLOBAL) [Nemesis2000].JMP
+4756000A/Warpath {720p} (Global) [SPPV].JMP
+48450001/Stacey Jones Rugby League {480i Fix} (PAL) [Sifaw99].JMP
+48450004/Frankie Dettori Racing {Misc} (PAL) [Zorlon].JMP
+48500001/Stolen {480i Fix} (GLOBAL) [Sifaw99].JMP
+48550001/Bloody Roar - Extreme {720p} (NTSC) [X720P].JMP
+48550001/Bloody Roar - Extreme {Widescreen} (NTSC) [Nemesis2000].JMP
+48570001/Drihoo {720p} (JPN) [Author Unknown].JMP
+48570001/Drihoo {Widescreen} (JPN) [Esppiral].JMP
+49470001/Test Drive - Off-Road Wide Open {Misc} (NTSC) [Jao12345].JMP
+49470005/TransWorld Surf {Widescreen} (All Regions) [Esppiral].JMP
+4947000B/Furious Karting {720p} (NTSC) [Author Unknown].JMP
+49470010/Battle Engine Aquila {720p} [Default.xbe Part 1 of 2] (PAL) [Author Unknown].JMP
+49470010/Battle Engine Aquila {720p} [Default_ffp.xbe Part 2 of 2] (PAL) [Author Unknown].JMP
+49470012/Zapper {720p} (NTSC) [SPPV].JMP
+49470012/Zapper {720p} (NTSC) [icup321].JMP
+49470015/Apex {Widescreen} (NTSC) [Esppiral].JMP
+49470015/Apex {Widescreen} (PAL) [Esppiral].JMP
+49470018/JSRF - Jet Set Radio Future {Widescreen} (PAL) [Esppiral].JMP
+4947001B/Splashdown {Widescreen} (PAL) [Esppiral].JMP
+49470022/Enter The Matrix {Misc} (NTSC) [Zorlon].JMP
+49470024/Unreal Championship {720p} (NTSC-PAL) [Silverrock].JMP
+49470024/Unreal Championship {Widescreen} (All Regions) [Nemesis2000].JMP
+49470027/Dead Man's Hand {720p} (NTSC+JPN) [SPPV].JMP
+49470038/Driv3r {Misc} (Global) [Jao12345].JMP
+49470039/Godzilla - Destroy All Monsters Melee {720p} (Global) [CT24].JMP
+4947003C/Unreal II - The Awakening {720p} (NTSC-JPN) [Silverrock].JMP
+4947003C/Unreal II - The Awakening {Misc} (NTSC-JPN) [Jao12345].JMP
+49470072/Magic The Gathering - Battlegrounds {720p} (JPN) [SPPV].JMP
+49470073/Godzilla - Save the Earth {720p} (Global) [CT24].JMP
+49470074/Forgotten Realms - Demon Stone {Widescreen} (NTSC) [Nemesis2000].JMP
+4947007A/Dragon Ball Z - Sagas {720p} (NTSC) [Silverrock].JMP
+4947007A/Dragon Ball Z - Sagas {720p} (NTSC) [icup321].JMP
+4947007A/Dragon Ball Z - Sagas {Widescreen} (NTSC) [Multi Authors].JMP
+4947007B/Indigo Prophecy (Fahrenheit) {720p} (All Regions) [CT24].JMP
+4947007C/The Matrix - Path of Neo {Widescreen} (NTSC) [Nemesis2000].JMP
+4947007F/Driver - Parallel Lines {Misc} (Global) [Jao12345].JMP
+49500006/Run Like Hell - Hunt Or Be Hunted {720p} (All Regions) [Author Unknown].JMP
+49500008/Fallout - Brotherhood of Steel {Widescreen} (PAL) [Nemesis2000].JMP
+4950000A/Baldur's Gate - Dark Alliance 2 {Widescreen} (NTSC) [Nemesis2000].JMP
+49580001/The Bard's Tale {Widescreen} (NTSC) [Nemesis2000].JMP
+4A410005/Goblin Commander - Unleash The Horde {720p} (NTSC) [Silverrock].JMP
+4A570003/Kao the Kangaroo Round 2 {Widescreen} (PAL) [Pixelise].JMP
+4A570004/Yetisports - Arctic Adventures {480i Fix} (NTSC+PAL) [Zorlon].JMP
+4A570009/Panzer Elite Action - Fields of Glory {720p} (PAL) [Lexx].JMP
+4B420004/Rogue Ops {Misc} (All Regions) [Jao12345].JMP
+4B420005/Chicago Enforcer {720p} (NTSC) [SPPV].JMP
+4B420005/Chicago Enforcer {Widescreen} (NTSC) [Esppiral].JMP
+4B420007/Top Gear - RPM Tuning {480i Fix} (NTSC) [Zorlon].JMP
+4B4E0002/AMF Xtreme Bowling {720p} (NTSC) [Unknown Author].JMP
+4B4E0002/AirForce Delta Storm {Widescreen} (NTSC) [Esppiral].JMP
+4B4E0004/Silent Hill 2 - Restless Dreams (Inner Fears) {60FPS} (NTSC) [Esppiral].JMP
+4B4E0004/Silent Hill 2 - Restless Dreams (Inner Fears) {Widescreen} (NTSC) [Nemesis2000].JMP
+4B4E0007/Metal Gear Solid 2 - Substance {Widescreen} (NTSC) [Nemesis2000].JMP
+4B4E000E/Shadow of Memories {Widescreen} (PAL) [Esppiral].JMP
+4B4E001B/Teenage Mutant Ninja Turtles (TMNT) {480i Fix} (GLOBAL) [Sifaw99].JMP
+4B4E001B/Teenage Mutant Ninja Turtles (TMNT) {480i Fix} (NTSC) [Sifaw99].JMP
+4B4E001B/Teenage Mutant Ninja Turtles (TMNT) {480i Fix} (NTSC) [Zorlon].JMP
+4B4E001B/Teenage Mutant Ninja Turtles (TMNT) {Widescreen} (NTSC) [Nemesis2000].JMP
+4B4E001C/Crime Life - Gang Wars {720p} (All Regions) [SPPV].JMP
+4B4E001E/Yu-Gi-Oh! The Dawn of Destiny {720p} (NTSC) [SPPV].JMP
+4B4E001F/Silent Hill 4 - The Room {720p} (NTSC+JPN) [Silverrock].JMP
+4B4E001F/Silent Hill 4 - The Room {Widescreen} (NTSC) [Nemesis2000].JMP
+4B4E0020/Teenage Mutant Ninja Turtles - Mutant Melee {720p} (NTSC) [Author Unknown].JMP
+4B4E0023/Teenage Mutant Ninja Turtles 2 - Battle Nexus (TMNT) {480i Fix} (NTSC) [Zorlon].JMP
+4B4E0023/Teenage Mutant Ninja Turtles 2 - Battle Nexus (TMNT) {Misc} (All Regions) [Jao12345].JMP
+4B4E0027/World Soccer Winning Eleven 8 - International {Misc} (GLOBAL) [Silverrock].JMP
+4B4E002A/Teenage Mutant Ninja Turtles 3 - Mutant Nightmare (TMNT) {480i Fix} (NTSC) [Zorlon].JMP
+4B4E002A/Teenage Mutant Ninja Turtles 3 - Mutant Nightmare (TMNT) {Misc} (NTSC) [Jao12345].JMP
+4B4E002D/Castlevania - Curse of Darkness {Widescreen} (NTSC) [Nemesis2000].JMP
+4B4E002D/Castlevania - Curse of Darkness {Widescreen} (PAL) [Esppiral].JMP
+4B4E002F/World Soccer Winning Eleven 9 {Widescreen} (NTSC+JPN) [Esppiral].JMP
+4B4E0038/Xiaolin Showdown {720p} (NTSC) [Sifaw99].JMP
+4B4F0002/Crimson Sea {720p} (PAL) [Lexx].JMP
+4B4F0002/Crimson Sea {Widescreen} (NTSC) [icup321].JMP
+4B4F0003/Dynasty Warriors 3 {Widescreen} (All Regions) [Esppiral].JMP
+4B4F0004/Dynasty Warriors 4 {Widescreen} (Multi-Region) [SeriMax].JMP
+4B4F0007/Dynasty Warriors 5 {Widescreen} (All Regions) [Esppiral].JMP
+4B4F0008/Operation WinBack 2 - Project Poseidon {480i Fix} (NTSC) [Sifaw99].JMP
+4B4F0008/Operation WinBack 2 - Project Poseidon {480i Fix} (NTSC) [Zorlon].JMP
+4C410002/Star Wars - Starfighter - Special Edition {Widescreen} (NTSC) [Esppiral].JMP
+4C410003/Star Wars - Knights of the Old Republic {720p} (NTSC) [Silverrock].JMP
+4C410003/Star Wars - Knights of the Old Republic {Misc} (NTSC) [Jay].JMP
+4C410003/Star Wars - Knights of the Old Republic {Widescreen} (Multi Region) [Nemesis2000].JMP
+4C410007/Indiana Jones and the Emperor's Tomb {Misc} (All Regions) [Jao12345].JMP
+4C410007/Indiana Jones and the Emperor's Tomb {Widescreen} (NTSC) [Esppiral].JMP
+4C410007/Indiana Jones and the Emperor's Tomb {Widescreen} (PAL) [Esppiral].JMP
+4C410008/Gladius {720p} (NTSC) [FlynnyFoo-ReginaldDingle].JMP
+4C410008/Gladius {720p} (NTSC) [SPPV].JMP
+4C410009/Star Wars - Jedi Knight II - Jedi Outcast {720p} (NTSC) [Hellraiser988].JMP
+4C410009/Star Wars - Jedi Knight II - Jedi Outcast {Widescreen} (NTSC) [Esppiral].JMP
+4D450001/C.A.T - Cyber Attack Team {720p} (JPN) [SPPV].JMP
+4D490009/ObsCure {Widescreen} (NTSC) [Nemesis2000].JMP
+4D490009/ObsCure {Widescreen} (PAL) [Nemesis2000].JMP
+4D4A0001/BloodRayne {Widescreen} (NTSC) [Nemesis2000].JMP
+4D4A0001/Bloodrayne {720p} (NTSC) [SPPV].JMP
+4D4A0008/BlowOut {Widescreen} (NTSC) [Nemesis2000].JMP
+4D4A0008/Blowout {720p 128MB} (NTSC) [Silverrock].JMP
+4D4A0009/Advent Rising {720p} (NTSC) [Silverrock].JMP
+4D4A000B/Drake of the 99 Dragons {720p} (NTSC) [x720p].JMP
+4D4A000D/BloodRayne 2 {720p} (NTSC) [Author Unknown].JMP
+4D4A0012/Psychonauts {720p} (NTSC) [Silverrock].JMP
+4D4A0012/Psychonauts {720p} (NTSC) [icup321].JMP
+4D4A0012/Psychonauts {Misc} (NTSC) [icup321].JMP
+4D4A0012/Psychonauts {Widescreen} (All Regions) [Esppiral].JMP
+4D4A0012/Psychonauts {Widescreen} (NTSC) [Esppiral].JMP
+4D4A0014/Aeon Flux {720p} (NTSC+JPN) [Silverrock].JMP
+4D4A0017/Worms 4 - Mayhem {Misc} (NTSC) [Jao12345].JMP
+4D530001/Oddworld - Munch's Oddysee {720p} (NTSC) [Author Unknown].JMP
+4D530001/Oddworld - Munch's Oddysee {720p} (NTSC) [Combo Patch].JMP
+4D530001/Oddworld - Munch's Oddysee {Widescreen} (NTSC) [Esppiral].JMP
+4D530002/Fuzion Frenzy {Widescreen} (NTSC) [Esppiral].JMP
+4D530003/Project Gotham Racing {720p} (NTSC) [Authur Unknown].JMP
+4D530003/Project Gotham Racing {Widescreen} (NTSC) [Nemesis2000].JMP
+4D530004/Halo - Combat Evolved HD 1.0 {720p} (NTSC) [dust08.].JMP
+4D530004/Halo - Combat Evolved {720p} (NTSC) [Xbox7887].JMP
+4D530004/Halo - Combat Evolved {Misc} (NTSC) [Combo Authors].JMP
+4D530004/Halo - Combat Evolved {Misc} (NTSC) [Jao12345].JMP
+4D530004/Halo - Combat Evolved {Widescreen} (NTSC) [Nemesis2000].JMP
+4D530004/Halo - Combat Evolved {Widescreen} (PAL) [Esppiral].JMP
+4D530004.9/120fps/
+4D530004.9/60fps/
+4D530007/Azurik - Rise of Perathia {720p} (PAL) [Lexx].JMP
+4D530008/Night Caster - Defeat the Darkness {720p} (NTSC) [SPPV].JMP
+4D53000A/Sudeki {720p} (GLOBAL) [Author Unknown].JMP
+4D53000C/Kakuto Chojin - Back Alley Brutal {720p} (NTSC) [SPPV].JMP
+4D530013/Blinx - The Time Sweeper {Widescreen} (Multi) [Jay].JMP
+4D530017/MechAssault {720p} (NTSC+PAL) [SPPV].JMP
+4D530021/Crimson Skies - High Road to Revenge DLC {Misc} (NTSC+PAL) [Esppiral].JMP
+4D530021/Crimson Skies - High Road to Revenge {720p} (NTSC) [Silverrock].JMP
+4D530021/Crimson Skies - High Road to Revenge {Misc} (All Regions) [Jao12345].JMP
+4D530021/Crimson Skies - High Road to Revenge {Misc} (Multi Region) [Esppiral].JMP
+4D530021/Crimson Skies - High Road to Revenge {Widescreen} (Multi Region) [icup321].JMP
+4D530021.1/120fps/
+4D530021.1/60fps/
+4D53002A/Midtown Madness 3 {Widescreen} (NTSC+PAL) [Nemesis2000].JMP
+4D53002D/Dead or Alive 3 {Misc} (PAL+JPN) [Esppiral].JMP
+4D530031/Kung Fu Chaos {480i Fix} (All Regions) [Sifaw99].JMP
+4D530031/Kung Fu Chaos {Misc} (NTSC+JPN) [Jay].JMP
+4D530031/Kung Fu Chaos {Widescreen} (All Regions) [Esppiral].JMP
+4D530032/Shenmue II {720p} (NTSC) [Hellraiser988].JMP
+4D530032/Shenmue II {Widescreen} (NTSC) [Nemesis2000].JMP
+4D530034/Inside Pitch 2003 {Misc} (NTSC) [Zorlon].JMP
+4D530035/TopSpin {Widescreen} (All Regions) [Esppiral].JMP
+4D530041/Amped 2 {Misc} (All Regions) [Jao12345].JMP
+4D530041/Amped 2 {Misc} (Multi) [Zorlon].JMP
+4D530046/Phantom Dust {Widescreen} (NTSC) [Nemesis2000].JMP
+4D530048/The Wild Rings {Misc} (JAPAN) [MrRichard999].JMP
+4D53004A/Phantasy Star Online - Episode I & II {720p} (NTSC - TU) [SunkenSkunk].JMP
+4D53004A/Phantasy Star Online - Episode I & II {Misc} (JAPAN - Disc) [Aleron Ives].JMP
+4D53004A/Phantasy Star Online - Episode I & II {Misc} (JAPAN - TU) [Aleron Ives].JMP
+4D53004A/Phantasy Star Online - Episode I & II {Misc} (NTSC - Disc) [Aleron Ives].JMP
+4D53004A/Phantasy Star Online - Episode I & II {Misc} (NTSC - TU) [Aleron Ives].JMP
+4D53004A/Phantasy Star Online - Episode I & II {Misc} (PAL - Disc) [Aleron Ives].JMP
+4D53004A/Phantasy Star Online - Episode I & II {Misc} (PAL - TU) [Aleron Ives].JMP
+4D53004B/Project Gotham Racing 2 {720p} (NTSC+JPN) [Author Unknown].JMP
+4D53004B.2/60fps/
+4D530051/Conker - Live and Reloaded {Misc} (All Regions) [Jao12345].JMP
+4D530051/Conker - Live and Reloaded {Widescreen} (NTSC) [Combo Patch].JMP
+4D530051.2/120fps/
+4D530051.2/60fps/
+4D530059/Fatal Frame {Widescreen} (PAL) [Esppiral].JMP
+4D53005A/Xbox Music Mixer {Misc} (NTSC) [Zorlon].JMP
+4D53005D/Links 2004 {Misc} (All Regions) [Jao12345].JMP
+4D53005F/Voodoo Vince {720p} (NTSC) [Author Unknown].JMP
+4D530064/Halo 2 - DLC {720p} (GLOBAL) [Applesauceman].JMP
+4D530064/Halo 2 - DLC {720p} (GLOBAL) [grimdoomer 1.1].JMP
+4D530064/Halo 2 - DLC {Misc} (Global) [Jao12345].JMP
+4D530064/Halo 2 {720p} (GLOBAL) [grimdoomer 1.1].JMP
+4D530064/Halo 2 {720p} (GLOBAL) [grimdoomer1.0].JMP
+4D530064/Halo 2 {Misc} (Global) [Jao12345].JMP
+4D530064/Halo 2 {Misc} (NTSC) [Nemesis2000].JMP
+4D530064.3/120fps/
+4D530064.3/60fps/
+4D530065/Blinx 2 - Masters of Time & Space {720p} (GLOBAL) [Silverrock].JMP
+4D530065/Blinx 2 - Masters of Time & Space {720p} (GLOBAL) [icup321].JMP
+4D530065/Dungeons & Dragons - Heroes {Misc} (Multi) [HvyWpnDd].JMP
+4D530066/Magatama {Widescreen} (JPN) [Esppiral].JMP
+4D530069/Dinosaur Hunting - Ushinawareta Daichi {Widescreen} (JPN) [Esppiral].JMP
+4D53006D/Jade Empire {720p} (NTSC+PAL) [Silverrock].JMP
+4D53006D/Jade Empire {Misc} (NTSC+PAL) [Jay].JMP
+4D53006E.1/120fps/
+4D53006E.1/60fps/
+4D5300D1/Fable - The Lost Chapters {720p} (NTSC) [Silverrock].JMP
+4D5300D1/Fable - The Lost Chapters {Widescreen} (All Regions) [Nemesis2000].JMP
+4D5300D2/Burger King - Big Bumpin' {Misc} (NTSC) [Zorlon].JMP
+4D570002/Arctic Thunder {720p} (NTSC) [ocled].JMP
+4D57000C/Mortal Kombat - Deadly Alliance {Widescreen} (NTSC) [Nemesis2000].JMP
+4D57000E/Gauntlet - Dark Legacy {720p} (NTSC) [Silverrock].JMP
+4D57000E/Gauntlet - Dark Legacy {720p} (PAL) [Lexx].JMP
+4D57000E/Gauntlet - Dark Legacy {Widescreen} (NTSC) [Nemesis2000].JMP
+4D570011/Dr. Muto {Misc} (All Regions) [theboy181].JMP
+4D570016/Psi-Ops - The Mindgate Conspiracy {720p} (NTSC) [Author Unknown].JMP
+4D570016/Psi-Ops - The Mindgate Conspiracy {720p} (PAL) [Author Unknown].JMP
+4D570017/Freestyle MetalX {480i Fix} (NTSC) [Author Unknown].JMP
+4D570018/Roadkill {Widescreen} (NTSC) [Esppiral].JMP
+4D570019/Mortal Kombat - Deception {Widescreen} (NTSC) [Nemesis2000].JMP
+4D570021/Unreal Championship 2 - The Liandri Conflict {Widescreen} (NTSC) [Nemesis2000].JMP
+4D570022/Gauntlet - Seven Sorrows {Widescreen} (NTSC) [Nemesis2000].JMP
+4D570029/Mortal Kombat - Shaolin Monks {480i Fix} (PAL) [Sifaw99].JMP
+4D570029/Mortal Kombat - Shaolin Monks {Widescreen} (NTSC) [Nemesis2000].JMP
+4D570032/Ed, Edd n Eddy - The Mis-Edventures {720p} (NTSC) [Silverrock].JMP
+4D570033/Gauntlet - Seven Sorrows {Widescreen} (PAL) [Nemesis2000].JMP
+4D570034/Mortal Kombat - Armageddon {Widescreen} (NTSC) [Nemesis2000].JMP
+4E4D0003/Soulcalibur 2 {720p} (NTSC) [Esppiral].JMP
+4E4D0006/Pac-Man World 2 (NTSC) {720p} [SPPV].JMP
+4E4D0006/Pac-Man World 2 {720p} (NTSC) [Author Unknown].JMP
+4E4D0009/Breakdown {480i Fix} (JPN) [Akoako].JMP
+4E4D0009/Breakdown {Widescreen} (NTSC) [Nemesis2000].JMP
+4E4D000B/Kill.switch {720p} (NTSC) [x720p].JMP
+4E4D000F/I-Ninja {480i Fix} (NTSC) [Sifaw99].JMP
+4E4D000F/I-Ninja {480i Fix} (NTSC) [Zorlon].JMP
+4E4D0013/SRS - Street Racing Syndicate {480i Fix} (NTSC) [Sifaw99].JMP
+4E4D0015/Dead to Rights II {480i Fix} (All Regions) [icup321].JMP
+4E4D0015/Dead to Rights II {720p} (NTSC) [SPPV].JMP
+4E4D0017/Pac-man World 3 {720p} (NTSC) [SPPV].JMP
+4E4D0017/Pac-man World 3 {720p} (NTSC) [icup321].JMP
+4E4D0019/Curious George {720p} (NTSC) [SPPV].JMP
+4E4D0019/Curious George {Widescreen} (NTSC) [Esppiral].JMP
+4F580001/Conspiracy - Weapons of Mass Destruction {720p} (PAL) [SPPV].JMP
+50430001/Xyanide {480i Fix} (NTSC-PAL) [Sifaw99].JMP
+50430001/Xyanide {480i Fix} (NTSC-PAL) [Zorlon].JMP
+504C0001/Phantom Crash {Widescreen} (NTSC) [Jay].JMP
+504C0002/Kingdom Under Fire - The Crusaders {720p} (NTSC) [Silverrock].JMP
+504C0002/Kingdom Under Fire - The Crusaders {Widescreen} (NTSC) [Nemesis2000].JMP
+504C0006/Kingdom Under Fire - Heroes {720p} (GLOBAL) [Silverrock].JMP
+504C0006/Kingdom Under Fire - Heroes {Widescreen} (NTSC) [Nemesis2000].JMP
+53430005/Richard Burns Rally {Widescreen} (PAL) [Esppiral].JMP
+53430007/Rolling {480i Fix} (PAL) [Sifaw99].JMP
+5343000F/Constantine {Widescreen} (PAL) [Esppiral].JMP
+534300F7/Urban Chaos - Riot Response {Misc} (Global) [Jao12345].JMP
+534300FA/Hitman - Blood Money {480i Fix} (NTSC) [ProgScan].JMP
+534300FA/Hitman - Blood Money {Misc} (All Regions) [Jao12345].JMP
+534300FB/Just Cause {720p} (GLOBAL) [Author Unknown].JMP
+534300FB/Just Cause {Misc} (Global) [Jao12345].JMP
+534300FD/Lara Croft Tomb Raider - Legend {Misc} (GLOBAL) [Nemesis2000].JMP
+534300FF/Reservoir Dogs {720p} (NTSC) [SPPV].JMP
+534300FF/Reservoir Dogs {Misc} (NTSC) [Jao12345].JMP
+53450004/Crazy Taxi 3 - High Roller {Widescreen} (NTSC) [Nemesis2000].JMP
+53450007/Panzer Dragoon ORTA {720p} (NTSC) [Esppiral].JMP
+53450007/Panzer Dragoon ORTA {Misc} (NTSC) [Nemesis2000].JMP
+53450007/Panzer Dragoon ORTA {Widescreen} (NTSC) [Esppiral].JMP
+53450007/Panzer Dragoon Orta {Widescreen} (NTSC) [icup321].JMP
+53450007.1/120fps/
+53450008/The House of the Dead III {Widescreen} (NTSC) [Nemesis2000].JMP
+5345000A/JSRF - Jet Set Radio Future {720p} (NTSC) [SPPV].JMP
+5345000A/JSRF - Jet Set Radio Future {Widescreen} (NTSC) [icup321].JMP
+5345000A.1/120fps/
+5345000B/Gunvalkyrie {720p} (NTSC) [Author Unknown].JMP
+5345000F/ToeJam & Earl III - Mission to Earth {720p} (NTSC) [Silverrock].JMP
+53450025/Headhunter Redemption {480i Fix} (NTSC+PAL) [Zorlon].JMP
+53450025/Headhunter Redemption {720p} (NTSC+PAL) [Author Unknown].JMP
+53450027/Puyo Pop Fever {480i Fix} (NTSC) [Sifaw99].JMP
+53450027/Puyo Pop Fever {480i Fix} (PAL) [Zorlon].JMP
+53450028/ESPN Major League Baseball {720p} (NTSC) [SPPV].JMP
+53450029/Spikeout - Battle Street {720p} (NTSC) [SPPV].JMP
+5345002A/Worms 3D {480i Fix} (PAL) [Dreamcazman].JMP
+5345002A/Worms 3D {720p} (NTSC) [CT24].JMP
+5345002A/Worms 3D {720p} (PAL) [CT24].JMP
+5345002B/Sonic Heroes {Widescreen} (PAL) [Esppiral].JMP
+53450030/ESPN - National Football League 2K5 {480i Fix} (NTSC) [Author Unknown].JMP
+53450086/Shadow the Hedgehog {Widescreen} (NTSC) [Esppiral].JMP
+53450087/Sonic Riders {Widescreen} (NTSC) [Esppiral].JMP
+5345008B/Spartan - Total Warrior {MISC} (NTSC+JPN) [Jay].JMP
+534E0002/Metal Slug 3 {480i Fix} (All Regions) [Zorlon].JMP
+534E0005/Metal Slug 4 {720p} (NTSC&PAL) [SPPV].JMP
+534E0007/The King of Fighters - Maximum Impact - Maniax {Widescreen} (NTSC) [Nemesis2000].JMP
+54430004/Fatal Frame {Widescreen} (NTSC) [Nemesis2000].JMP
+54430006/Dead or Alive Ultimate {Widescreen} (NTSC) [Nemesis2000].JMP
+54430006.6/120fps/
+54430007/Dead or Alive - Extreme Beach Volleyball {Misc} (NTSC) [Combo Authors].JMP
+5443000A/Fatal Frame II - Crimson Butterfly (Director's Cut) (Project Zero II) {720p} (NTSC+JPN) [Author Unknown].JMP
+5443000A/Fatal Frame II - Crimson Butterfly (Director's Cut) (Project Zero II) {Widescreen} (NTSC) [Nemesis2000].JMP
+5443000D/Ninja Gaiden Black {21x9} (NTSC) [Esppiral].JMP
+5443000D.5/120fps/
+544B0001/Magi Death Fight! {720p} (JPN) [SPPV].JMP
+544D000A/UFC Tapout 2 (Ultimate Fighting Championship) {720p} (NTSC) [SPPV].JMP
+544D000B/Corvette {720p} (NTSC) [Silverrock].JMP
+544D000D/Disney's The Haunted Mansion {480i fix} (NTSC) [Author Unknown].JMP
+544D000D/Disney's The Haunted Mansion {720p} (NTSC) [Silverrock].JMP
+544D000D/Disney's The Haunted Mansion {Widescreen} (All Regions) [Esppiral].JMP
+544D000F/Dinotopia - The Sunstone Odyssey {720p} (NTSC) [SPPV].JMP
+544D0012/World Racing 2 {720p} (Global) [Sifaw99].JMP
+544D0012/World Racing 2 {Misc} (Global) [Jao12345].JMP
+544D0013/Knights of the Temple 2 {Widescreen} (PAL) [Esppiral].JMP
+54510004/Dark Summit {720p} (NTSC) [Author Unknown].JMP
+54510004/Dark Summit {Widescreen} (NTSC) [Esppiral].JMP
+54510004/Dark Summit {Widescreen} (PAL) [icup321].JMP
+54510005/Red Faction 2 {Widescreen} (NTSC) [Esppiral].JMP
+5451000D/WWE RAW 2 {720p} (NTSC) [Author Unknown].JMP
+5451000E/Scooby-Doo! - Mystery Mayhem {480i Fix} (GLOBAL) [Sifaw99].JMP
+5451000F/Alter Echo {Misc} (Multi) [Zorlon].JMP
+54510018/The Punisher {720p} (USA) [EMAXX].JMP
+54510018/The Punisher {Widescreen} (NTSC) [Nemesis2000].JMP
+5451001A/SpongeBob SquarePants - Battle for Bikini Bottom {480i Fix} (GLOBAL) [Sifaw99].JMP
+5451001C/Tetris Worlds - Live {720p} (NTSC) [PPlayerxx].JMP
+5451001D/Broken Sword - The Sleeping Dragon {480i Fix} (PAL) [Sifaw99].JMP
+5451001D/Broken Sword - The Sleeping Dragon {720p} (NTSC) [Author Unknown].JMP
+5451001D/Broken Sword - The Sleeping Dragon {720p} (PAL) [Jay].JMP
+5451001D/Broken Sword - The Sleeping Dragon {Widescreen} (NTSC) [Esppiral].JMP
+5451001E/Disney-Pixar Finding Nemo {720p} (NTSC) [OldGreenAndWise].JMP
+5451001E/Disney-Pixar Finding Nemo {Widescreen} (NTSC) [OldGreenAndWise].JMP
+54510020/The Fairly OddParents! - Breakin' Da Rules {720p} (NTSC) [Author Unknown].JMP
+54510022/Full Spectrum Warrior {Misc} (All Regions) [Jao12345].JMP
+54510026/Destroy All Humans! {720p} (USA) [EMAXX].JMP
+54510027/Nickelodeon - The SpongeBob SquarePants Movie {720p} (NTSC-JAPAN) [icup321].JMP
+54510028/Disney-Pixar - The Incredibles {720p} (NTSC+JPN) [icup321].JMP
+5451008B/Nickelodeon - Tak 2 - The Staff Of Dreams {720p} (NTSC-JPN) [Silverrock].JMP
+5451008B/Nickelodeon - Tak 2 - The Staff Of Dreams {720p} (NTSC-JPN) [icup321].JMP
+5451008B/Nickelodeon - Tak 2 - The Staff Of Dreams {Misc} (NTSC-JPN) [Jao12345].JMP
+5451008B/Nickelodeon - Tak 2 - The Staff Of Dreams {Widescreen} (NTSC-JPN) [icup321].JMP
+545100EF/Juiced {Misc} (GLOBAL) [Jay].JMP
+545100F2/Disney-Pixar Cars {Widescreen} (All Regions) [Esppiral].JMP
+545100F4/Nickelodeon - Tak - The Great Juju Challenge {720p} (NTSC-JPN) [Silverrock].JMP
+545100F4/Nickelodeon - Tak - The Great Juju Challenge {720p} (NTSC-JPN) [icup123].JMP
+545100F4/Nickelodeon - Tak - The Great Juju Challenge {Misc} (Multi Region) [Jao12345].JMP
+545100F4/Nickelodeon - Tak - The Great Juju Challenge {Widescreen} (All Regions) [icup321].JMP
+545100F6/Disney-Pixar The Incredibles - Rise of the Underminer {720p} (NTSC+JPN) [icup321].JMP
+545100F8/Full Spectrum Warrior - Ten Hammers {Misc} (All Regions) [Jao12345].JMP
+54510105/Avatar - The Last Airbender {720p} (NTSC+JPN) [Author Unknown].JMP
+54530002/Barbarian {Widescreen} (PAL) [Esppiral].JMP
+54540003/Max Payne {Widescreen} (NTSC+PAL) [Esppiral].JMP
+54540004/Serious Sam {Widescreen} (NTSC) [Nemesis2000].JMP
+54540009/Mafia {720p} (NTSC) [Silverrock].JMP
+54540009/Mafia {Misc} (All Regions) [Jao12345].JMP
+5454000A/Vietcong - Purple Haze {480i Fix} (GLOBAL) [Sifaw99].JMP
+5454000A/Vietcong - Purple Haze {480i Fix} (Global) [Zorlon].JMP
+5454000A/Vietcong - Purple Haze {720p} (GLOBAL) [Hellraiser988].JMP
+5454000A/Vietcong - Purple Haze {720p} (Global) [Silverrock].JMP
+5454000B/MTV's Celebrity Deathmatch {Widescreen} (PAL) [Esppiral].JMP
+5454000D/Serious Sam II {Widescreen} (NTSC) [Nemesis2000].JMP
+5454000E/Grand Theft Auto - III {720p} (NTSC) [Author Unknown].JMP
+5454000E/Grand Theft Auto - III {Misc} (NTSC) [Nemesis2000].JMP
+5454000E/Grand Theft Auto - III {Widescreen} (All Regions) [Esppiral].JMP
+5454000F/Grand Theft Auto - Vice City {720p} (NTSC) [SPPV].JMP
+5454000F/Grand Theft Auto - Vice City {Misc} (All Regions) [retroszur].JMP
+54540014/Army Men - Sarge's War {720p} (NTSC) [Author Unknown].JMP
+54540017/Outlaw Golf 2 {480i Fix} (PAL) [Sifaw99].JMP
+54540019/Manhunt {480i Fix} (NTSC) [ProgScan].JMP
+54540019/Manhunt {480i Fix} (NTSC) [Zorlon].JMP
+54540019/Manhunt {480i Fix} (PAL) [ProgScan].JMP
+54540019/Manhunt {720p} (NTSC) [SPPV].JMP
+54540019/Manhunt {Widescreen} (NTSC) [Nemesis2000].JMP
+5454001A/Red Dead Revolver {720p} (NTSC) [Silverrock].JMP
+54540073/Grand Theft Auto - Vice City {Misc} (All Regions) [Jao12345].JMP
+5454007A/Scaler {Widescreen} (NTSC+PAL) [Esppiral].JMP
+5454007D/Classified - The Sentinel Crisis {720p} (GLOBAL) [Author Unknown].JMP
+54540081/Charlie and the Chocolate Factory {720p} (NTSC) [SPPV].JMP
+54540082/Grand Theft Auto - San Andreas {720p} (NTSC) [CT24].JMP
+54540082/Grand Theft Auto - San Andreas {Misc} (NTSC) [Author Unknown].JMP
+5454008A/Codename - Kids Next Door - Operation - V.I.D.E.O.G.AM.E {720p} (NTSC) [CT24].JMP
+545400A3/Grand Theft Auto - San Andreas {Misc} (NTSC) [Jao12345].JMP
+545400A4/Grand Theft Auto - San Andreas {480i Fix} (PAL) [Jay].JMP
+545400B0/Family Guy - Video Game! {480i Fix} (Global) [Author Unknown].JMP
+545400B0/Family Guy - Video Game! {Misc} (NTSC-PAL) [theboy181].JMP
+55530002/Rayman 3 - Hoodlum Havoc {720p} (NTSC+JPN) [Silverrock].JMP
+55530002/Rayman 3 - Hoodlum Havoc {720p} (NTSC+JPN) [icup321].JMP
+55530002/Rayman 3 - Hoodlum Havoc {720p} (NTSC+JPN) [steocullen91].JMP
+55530002/Rayman 3 - Hoodlum Havoc {Widescreen} (All Regions) [icup321].JMP
+55530002/Rayman 3 - Hoodlum Havoc {Widescreen} (All Regions) [steocullen91].JMP
+55530003/Rayman - Arena {720p} (NTSC) [SPPV].JMP
+55530003/Rayman - Arena {720p} (NTSC) [icup321].JMP
+55530003/Rayman - Arena {Widescreen} (NTSC) [icup321].JMP
+55530003/Rayman - Arena {Widescreen} (NTSC) [steocullen91].JMP
+55530005/Tom Clancy's Ghost Recon 2 {Misc} (Global) [Jao12345].JMP
+55530007/Tom Clancy's Ghost Recon - Island Thunder {720p} (NTSC-JPN) [Silverrock].JMP
+55530008/Far Cry Instincts {60 FPS} (PAL) [Jao12345].JMP
+55530008/Far Cry Instincts {720p} (GLOBAL) [Author Unknown].JMP
+55530008/Far Cry Instincts {Misc} (NTSC) [Jao12345].JMP
+55530009/XIII {720p} (Global) [VannevarKush].JMP
+55530009/XIII {Widescreen} (Global) [Nemesis2000].JMP
+5553000B/Largo Winch - Empire Under Threat {720p} (PAL) [Lexx].JMP
+5553000C/Tom Clancy's Splinter Cell {720p} (NTSC) [Author Unknown].JMP
+5553000C/Tom Clancy's Splinter Cell {Misc} (Multi) [Jao12345].JMP
+5553000C/Tom Clancy's Splinter Cell {Widescreen} (All Regions) [Nemesis2000].JMP
+55530013/Tom Clancy's Rainbow Six 3 - Title Update {Widescreen} (NTSC+PAL) [Jay].JMP
+55530013/Tom Clancy's Rainbow Six 3 {Misc} (All Regions) [Jao12345].JMP
+55530013/Tom Clancy's Rainbow Six 3 {Widescreen} (Global) [Nemesis2000].JMP
+55530019/Tom Clancy's Splinter Cell - Pandora Tomorrow {Widescreen} (Global) [Nemesis2000].JMP
+5553001D/Prince of Persia - The Sands of Time {Misc} (NTSC) [icup321].JMP
+5553001D/Prince of Persia - The Sands of Time {Misc} (NTSC-JPN) [theboy181].JMP
+5553001D/Prince of Persia - The Sands of Time {Widescreen} (NTSC) [Nemesis2000].JMP
+55530037/Tom Clancy's Rainbow Six 3 - Black Arrow {Misc} (All Regions) [Jao12345].JMP
+55530037/Tom Clancy's Rainbow Six 3 - Black Arrow {Widescreen} (Global) [Nemesis2000].JMP
+55530039/Chessmaster {480i Fix} (NTSC) [Author Unknown].JMP
+55530039/Chessmaster {720p} (NTSC) [SPPV].JMP
+55530041/Tom Clancy's Splinter Cell - Chaos Theory {720p} (NTSC) [Silverrock].JMP
+55530043/America's Army - Rise of a Soldier {720p} (NTSC) [Silverrock].JMP
+55530048/Tom Clancy's Rainbow Six - Lockdown {Misc} (Global) [Jao12345].JMP
+5553004B/Cold Fear {720p} (Global) [Silverrock].JMP
+5553004C/Peter Jackson's King Kong - The Official Game of the Movie {Widescreen} (GLOBAL) [Silverrock].JMP
+5553004D/Tom Clancy's Ghost Recon 2 - Summit Strike {Misc} (Global) [Jao12345].JMP
+55530057/Blazing Angels - Squadrons of WWII {720p} (GLOBAL) [Silverrock].JMP
+55530057/Blazing Angels - Squadrons of WWII {Misc} (Global) [Jao12345].JMP
+5553005E/Tom Clancy's Splinter Cell - Double Agent {Misc} (Global) [Jao12345].JMP
+5553005E.2/60fps/
+5553005F/Tom Clancy's Rainbow Six - Critical Hour {Misc} (Global) [Jao12345].JMP
+55530060/Far Cry Instincts - Evolution {Misc} (Global) [Jao12345].JMP
+564E0004/Hunter - The Reckoning {Widescreen} (All Regions) [Nemesis2000].JMP
+56550003/Crash Bandicoot - The Wrath of Cortex {Widescreen} (NTSC) [Nemesis2000].JMP
+56550003/Outlaw Tennis {480i Fix} (PAL) [Sifaw99].JMP
+56550008/Futurama {720p} (NTSC) [SPPV].JMP
+5655000A/Metal Arms - Glitch in the System {720p} (NTSC) [Author Unknown].JMP
+5655000D/The Thing {480i Fix} (All Regions) [ProgScan].JMP
+5655000D/The Thing {480i Fix} (NTSC) [Zorlon].JMP
+5655000D/The Thing {720p} (NTSC) [Author Unknown].JMP
+5655000D/The Thing {720p} (NTSC) [Hellraiser988].JMP
+5655000D/The Thing {Misc} (All Regions) [Jao12345].JMP
+5655000F/Battlestar Galactica {720p} (PAL) [Silverrock].JMP
+5655000F/Battlestar Galactica {Widescreen} (PAL) [Esppiral].JMP
+56550011/The Hulk {720p} (NTSC) [Silverrock].JMP
+56550015/The Simpsons - Hit & Run {720p} (NTSC-JPN) [CT24].JMP
+56550015/The Simpsons - Hit & Run {720p} (NTSC-JPN) [Silverrock].JMP
+56550015/The Simpsons - Hit & Run {720p} (PAL) [CT24].JMP
+56550016/Bruce Lee - Quest of the Dragon {720p} (NTSC) [SPPV].JMP
+56550019/Men Of Valor {720p} (PAL) [Silverrock].JMP
+5655001A/Baldur's Gate - Dark Alliance {Misc} (All Regions) [theboy181].JMP
+5655001A/Baldur's Gate - Dark Alliance {Widescreen} (NTSC) [Nemesis2000].JMP
+56550022/Alien Versus Predator - Extinction {Misc} (All Regions) [Jao12345].JMP
+56550026/The Chronicles of Riddick - Escape From Butcher Bay {720p} (NTSC-JPN) [Author Unknown].JMP
+56550026/The Chronicles of Riddick - Escape From Butcher Bay {720p} (NTSC-JPN) [dust08].JMP
+56550028/Dr. Seuss' The Cat in the Hat {720p} (NTSC+JPN) [SPPV].JMP
+56550029/Van Helsing {720p} (NTSC) [x720p].JMP
+56550029/Van Helsing {Widescreen} (All Regions) [Esppiral].JMP
+5655002A/Barbie - Horse Adventures - Wild Horse Rescue {720p} (NTSC+JPN) [SPPV].JMP
+5655002D/Hunter - The Reckoning - Redeemer {720p} (NTSC+JPN) [Silverrock].JMP
+5655002D/Hunter - The Reckoning - Redeemer {Widescreen} (NTSC+JPN) [Nemesis2000].JMP
+5655002F/Fight Club {Misc} (GLOBAL) [Author Unknown].JMP
+56550031/Leisure Suit Larry - Magna Cum Laude {720p} (NTSC+JPN) [SPPV].JMP
+56550031/Leisure Suit Larry - Magna Cum Laude {Misc} (NTSC+JPN) [Zorlon].JMP
+56550034/Spyro - A Hero's Tail {720p} (NTSC) [CT24].JMP
+56550034/Spyro - A Hero's Tail {720p} (PAL) [CT24].JMP
+56550036/Crash Twinsanity {720p} (GLOBAL) [icup321].JMP
+56550037/Robots {720p} (NTSC) [CT24].JMP
+56550037/Robots {720p} (PAL) [CT24].JMP
+56550037/Robots {Widescreen} (PAL) [Esppiral].JMP
+56550039/The Incredible Hulk - Ultimate Destruction {MISC} (GLOBAL) [Jay].JMP
+56550039/The Incredible Hulk - Ultimate Destruction {Misc} (Global) [AgentEB].JMP
+56550041/Crash Tag Team Racing {720p} (GLOBAL) [icup321].JMP
+56550041/Crash Tag Team Racing {Widescreen} (GLOBAL) [Combo].JMP
+56550042/50 Cent - Bullet Proof {720p} (GLOBAL) [Silverrock].JMP
+5655004B/Ice Age 2 - The Meltdown {720p} (NTSC) [CT24].JMP
+5655004B/Ice Age 2 - The Meltdown {720p} (PAL) [CT24].JMP
+5656000A/Jurassic Park - Operation Genesis {720p} (PAL) [SPPV].JMP
+56560029/Die Hard - Vendetta {720p} (Multi Region) [Silverrock].JMP
+57450005/Curse - The Eye of Isis {720p} (NTSC) [Author Unknown].JMP
+58490001/MetalDungeon {720p} (NTSC) [SPPV].JMP
+58490004/Black Stone - Magic & Steel {720p} (NTSC+PAL) [Author Unknown].JMP
+58490007/Judge Dredd - Dredd vs Death {720p} (NTSC) [Silverrock].JMP
+58500001/Daemon Vector {720p} (JPN) [CT24].JMP
+58500004/Hello Kitty - Mission Rescue {720p} (JAPAN) [SPPV].JMP

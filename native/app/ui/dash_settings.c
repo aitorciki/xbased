@@ -15,9 +15,11 @@
 #include "native/app/mod_jmp.h"
 #include "native/core/fold_image.h"
 #include "native/app/presets.h"
+#include "native/app/screen.h"
 #include "native/app/shader_opts.h"
 #include "native/app/win_mods.h"
 #include "native/core/xcheat.h"
+#include "native/dev/sounddev.h"
 #include "native/kernel/kernel.h"
 #ifdef __ANDROID__
 #include "native/app/gpu_driver.h"
@@ -380,6 +382,15 @@ static void row_gun_sight(List *l)
     opt_choice(l, S_GUN_SIGHT, "gun.sight", sv, sn, 3, "on");
 }
 
+/* The keyboard as the console's own USB one (#939, dev/usbkbd.c), where
+ * there's one to write with */
+static void row_usb_keyboard(List *l)
+{
+    if (im_keyboard()) {
+        opt_bool(l, S_USB_KEYBOARD, "usbkbd", false, false);
+    }
+}
+
 /* How many times as fast fast forward goes (#910), under its shortcuts */
 static void row_ff_speed(List *l)
 {
@@ -563,10 +574,109 @@ static void row_phone_turn(List *l)
  * calibration to the screen, and the frame rate's counter; a game's over
  * the global ones (win_main.c live_read); the Display tab (#787). The Xbox:
  * always the whole screen, the TV's mode. */
+#ifndef XBASED_UWP
+/* The devices one of the global settings chooses among, asked for once a
+ * second */
+typedef struct {
+    double at;
+    int n;
+    char name[NC_SOUND_DEVICES][NC_SOUND_NAME];     /* as the settings keep them */
+} DeviceList;
+
+/* a device as it's told to the user (Android's kinds: XbasedActivity.soundDevices) */
+static const char *device_text(const char *name, char *buf, size_t n)
+{
+#ifdef __ANDROID__
+    static const struct {
+        const char *kind;
+        enum UiStr text;
+        const char *same;       /* (one in every language) */
+    } k[] = {{"@speaker", S_SND_SPEAKER, NULL}, {"@wired", S_SND_WIRED, NULL}, {"@mic", S_SND_MIC, NULL},
+             {"@hdmi", S_COUNT, "HDMI"},        {"@usb", S_COUNT, "USB"},      {"@bt", S_COUNT, "Bluetooth"}};
+    for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        const size_t len = strlen(k[i].kind);
+        if (!strncmp(name, k[i].kind, len)) {
+            snprintf(buf, n, "%s%s", k[i].same ? k[i].same : T(k[i].text), name + len);     /* (a second one: " #2") */
+            return buf;
+        }
+    }
+#endif
+    (void)buf;
+    (void)n;
+    return name;
+}
+
+/* None (its text none), those there, and the chosen one while it's away */
+static void opt_device(List *l, enum UiStr label, const char *key, enum UiStr none, DeviceList *d,
+                       int (*ask)(int, char (*)[NC_SOUND_NAME]), int what)
+{
+    if (d->at <= 0 || ui_time() - d->at >= 1.0) {
+        d->at = ui_time();
+        d->n = ask(what, d->name);
+    }
+    static char own[NC_SOUND_NAME], away[NC_SOUND_NAME + 64], text[NC_SOUND_DEVICES][NC_SOUND_NAME + 32];
+    const char *vals[NC_SOUND_DEVICES + 2] = {""}, *names[NC_SOUND_DEVICES + 2] = {T(none)};
+    int n = 1;
+    const char *v = cfg_get(&D.global, key);
+    bool there = !v || !v[0];
+    for (int i = 0; i < d->n; i++) {
+        vals[n] = d->name[i];
+        names[n++] = device_text(d->name[i], text[i], sizeof(text[i]));
+        there |= v && !strcmp(v, d->name[i]);
+    }
+    if (!there) {
+        char t[NC_SOUND_NAME + 32];
+        snprintf(own, sizeof(own), "%s", v);
+        snprintf(away, sizeof(away), T(S_NOT_CONNECTED), device_text(own, t, sizeof(t)));
+        vals[n] = own;
+        names[n++] = away;
+    }
+    opt_choice(l, label, key, vals, names, n, "");
+}
+
+static void opt_sound_device(List *l, enum UiStr label, const char *key, int what)
+{
+    static DeviceList d[NC_SOUND_KINDS];
+    opt_device(l, label, key, S_SYSTEM_DEFAULT, &d[what], nc_sound_devices, what);
+}
+
+#ifndef __ANDROID__
+static int ask_screens(int what, char (*names)[NC_SOUND_NAME])
+{
+    (void)what;
+    _Static_assert(NC_SOUND_NAME == SCREEN_NAME && NC_SOUND_DEVICES == SCREEN_MAX, "one list for both");
+    return screen_list(names);
+}
+#endif
+#endif
+
+/* the games' sound: the console's audio setting, which they mix for, and the
+ * volume (a game mixed louder or quieter than the others has its own, #336);
+ * the device, every game's, with it */
+static void rows_audio(List *l)
+{
+    static const char *const av[] = {"stereo", "mono", "surround", "5.1"};
+    const char *an[] = {T(S_STEREO), T(S_MONO), T(S_SURROUND), T(S_SURROUND51)};
+    opt_choice(l, S_AUDIO_OUTPUT, "audio", av, an, 4, "stereo");
+#ifndef XBASED_UWP
+    if (!D.editing_game) {
+        opt_sound_device(l, S_AUDIO_DEVICE, "audio.device", NC_SOUND_OUT);
+    }
+#endif
+    opt_int(l, S_VOLUME, "volume", 0, 200, 5, 100, "%");
+#if !defined(XBASED_UWP) && !defined(__ANDROID__)   /* (Android: a game behind another app waits) */
+    opt_bool(l, S_MUTE_BG, "mutebg", true, false);
+#endif
+}
+
 static void rows_display(List *l)
 {
 #if !defined(XBASED_UWP) && !defined(__ANDROID__)   /* (Android: always the whole screen) */
     opt_bool(l, S_FULLSCREEN, "fullscreen", true, true);
+    if (!D.editing_game) {
+        static DeviceList d;
+        opt_device(l, S_OUT_SCREEN, "monitor", S_AUTO, &d, ask_screens, 0);
+    }
     static const char *const fv[] = {"desktop", "60"};
     const char *fn[] = {T(S_FSRATE_DESKTOP), T(S_FSRATE_60)};
     opt_choice(l, S_FSRATE, "fsrate", fv, fn, 2, "desktop");
@@ -740,20 +850,33 @@ static void rows_console(List *l)
 
 /* ------------------------------------------------------------ settings */
 
-/* a shoulder button's name on a dark key, as the tab bar's ends show them
- * with a gamepad (LB and RB turn the tabs, #322); its width */
-static float shoulder_key_at(float x, float y, const char *name)
+/* What turns the tabs, as the tab bar's ends show it (0 to the left, 1 to the
+ * right): LB and RB on a dark key with a gamepad (#322); with the keyboard and
+ * the mouse Q and E, on a key as the hints' (#969) */
+static const char *shoulder_name(int right)
 {
-    const float w = ui_text_width(name, 17, UI_FONT_BOLD) + 22;
-    ui_round(x, y, w, 30, 15, ui_alpha((UiColor){0x30, 0x34, 0x30, 0xFF}, 0.95f));
-    ui_round_outline(x, y, w, 30, 15, 1, UI_GREEN_DIM);
-    ui_text(x + w / 2, y + 4, name, 17, UI_FONT_BOLD, UI_WHITE, UI_ALIGN_CENTER);
-    return w;
+    static const char *const k_name[2][2] = {{"Q", "E"}, {"LB", "RB"}};
+    return k_name[D.in.pad][right];
 }
 
-static float shoulder_key(float x, const char *name)
+static float shoulder_width(int right)
 {
-    return shoulder_key_at(x, 131, name);
+    const float w = ui_text_width(shoulder_name(right), 17, UI_FONT_BOLD);
+    return D.in.pad ? w + 22 : fmaxf(w + 16, 30);
+}
+
+/* its key at (x, y), 30 high; its width */
+static float shoulder_key(float x, float y, int right)
+{
+    const float w = shoulder_width(right);
+    if (D.in.pad) {
+        ui_round(x, y, w, 30, 15, ui_alpha((UiColor){0x30, 0x34, 0x30, 0xFF}, 0.95f));
+        ui_round_outline(x, y, w, 30, 15, 1, UI_GREEN_DIM);
+    } else {
+        ui_round(x, y, w, 30, 5, ui_alpha(UI_WHITE, 0.9f));
+    }
+    ui_text(x + w / 2, y + 4, shoulder_name(right), 17, UI_FONT_BOLD, D.in.pad ? UI_WHITE : UI_BLACK, UI_ALIGN_CENTER);
+    return w;
 }
 
 static void tab_bar(const enum UiStr *tabs, int n)
@@ -762,18 +885,28 @@ static void tab_bar(const enum UiStr *tabs, int n)
     /* the tabs as wide as their names, narrower when they'd pass the
      * screen's edge (a 4:3 interface, longer languages, LB and RB beside
      * them: #336) */
-    const float sk = D.in.pad ? ui_text_width("LB", 17, UI_FONT_BOLD) + ui_text_width("RB", 17, UI_FONT_BOLD) + 68 : 0;
+    const float sk = shoulder_width(0) + shoulder_width(1) + 24;
     float names = 0;
     for (int i = 0; i < n; i++) {
         names += ui_text_width(T(tabs[i]), 24, UI_FONT_BOLD);
     }
     const float room = W - 120 - sk, full = names + n * 44 + (n - 1) * 12;
     const float k = full > room ? room / full : 1;
-    const float fs = 24 * (k > 0.7f ? k : 0.7f), pad = 44 * k, gap = 12 * k;
-    float x = 60;
-    if (D.in.pad) {
-        x += shoulder_key(x, "LB") + 12;
+    const float fs = 24 * (k > 0.7f ? k : 0.7f);
+    float pad = 44, gap = 12;
+    if (k < 1) {
+        /* around the names as wide as they come out at that size, the last
+         * key ending where the list under it does */
+        names = 0;
+        for (int i = 0; i < n; i++) {
+            names += ui_text_width(T(tabs[i]), fs, UI_FONT_BOLD);
+        }
+        const float u = fmaxf(room - names, 0) / (n * 44 + (n - 1) * 12);
+        pad *= u;
+        gap *= u;
     }
+    float x = 60;
+    x += shoulder_key(x, 131, 0) + 12;
     for (int i = 0; i < n; i++) {
         const char *t = T(tabs[i]);
         const float w = ui_text_width(t, fs, UI_FONT_BOLD) + pad;
@@ -788,9 +921,7 @@ static void tab_bar(const enum UiStr *tabs, int n)
         x += w + gap;
     }
     x += 12 - gap;
-    if (D.in.pad) {
-        x += shoulder_key(x, "RB") + 12;
-    }
+    x += shoulder_key(x, 131, 1) + 12;
     if (x < W - 200) {
         draw_button_glyph(x + 8, 132, 0, 0); /* nothing: keeps the layout simple */
     }
@@ -968,15 +1099,7 @@ void scr_settings(void)
 #endif
         break;
     case TAB_AUDIO: {
-        /* the console's audio setting and the speakers it plays on: stereo,
-         * or 5.1 (the Xbox's Dolby Digital: the games' six channels) */
-        static const char *av[] = {"stereo", "5.1"};
-        const char *an[] = {T(S_STEREO), T(S_SURROUND51)};
-        opt_choice(&l, S_AUDIO_OUTPUT, "audio", av, an, 2, "stereo");
-        opt_int(&l, S_VOLUME, "volume", 0, 200, 5, 100, "%");
-#if !defined(XBASED_UWP) && !defined(__ANDROID__)   /* (Android: a game behind another app waits) */
-        opt_bool(&l, S_MUTE_BG, "mutebg", true, false);
-#endif
+        rows_audio(&l);
         {
             /* the custom soundtracks (#366): a folder of the user's songs
              * made into the console's (native/app/soundtracks.c); X off */
@@ -995,6 +1118,13 @@ void scr_settings(void)
                 }
             }
         }
+        /* the Communicator's (plugged in on Controls); the Xbox's voices go
+         * where the games are heard, and its microphone isn't one of ours */
+#ifndef XBASED_UWP
+        opt_sound_device(&l, S_VOICE_MIC, "voice.mic", NC_SOUND_MIC);
+        opt_sound_device(&l, S_VOICE_OUT, "voice.device", NC_SOUND_VOICE);
+#endif
+        opt_int(&l, S_VOICE_VOLUME, "voice.volume", 0, 200, 5, 100, "%");
         break;      /* the interface's sounds: on Interface (#400: they were on both) */
     }
     case TAB_SYSTEM: {
@@ -1311,6 +1441,7 @@ void scr_settings(void)
             row_gun_sight(&l);
             /* the Communicator in player 1's controller (#254: voice=, the core's) */
             opt_bool(&l, S_COMMUNICATOR, "voice", false, false);
+            row_usb_keyboard(&l);
             /* a memory unit in it (#533: mu=, the core's), its image in and
              * out while no game has it */
             opt_bool(&l, S_MEMORY_UNIT, "mu", false, false);
@@ -1564,6 +1695,7 @@ static void rows_game_controls(List *l)
     row_gun_sight(l);
     /* the Communicator in player 1's controller (#254: voice=, the core's) */
     opt_bool(l, S_COMMUNICATOR, "voice", false, false);
+    row_usb_keyboard(l);
     opt_bool(l, S_MEMORY_UNIT, "mu", false, false);     /* (#533) */
 }
 
@@ -1591,18 +1723,9 @@ void scr_game_settings(void)
     case GT_GRAPHICS:
         rows_graphics(&l);
         break;
-    case GT_AUDIO: {
-        /* the sound: a game mixed louder or quieter than the others has its
-         * own volume (#336) */
-        static const char *av[] = {"stereo", "5.1"};
-        const char *an[] = {T(S_STEREO), T(S_SURROUND51)};
-        opt_choice(&l, S_AUDIO_OUTPUT, "audio", av, an, 2, "stereo");
-        opt_int(&l, S_VOLUME, "volume", 0, 200, 5, 100, "%");
-#if !defined(XBASED_UWP) && !defined(__ANDROID__)
-        opt_bool(&l, S_MUTE_BG, "mutebg", true, false);
-#endif
+    case GT_AUDIO:
+        rows_audio(&l);
         break;
-    }
     case GT_CONTROLS:
         rows_game_controls(&l);
         break;
@@ -1659,6 +1782,7 @@ void scr_game_settings(void)
 typedef struct {
     char id[160], name[160], desc[512];
     bool cheat;
+    bool own;       /* put in a mods folder by the user, not one that comes with xbased */
 } ModItem;
 
 static ModItem g_mods[96];
@@ -1835,7 +1959,7 @@ static void xcheat_toggle(const XOpt *e)
 /* A .jmp patch (Jay's Magic Patcher's, #391) listed when it is for the
  * disc's executable (its game, its build's CRC-32, every record's bytes
  * there: mod_jmp.h); its name the file's, its notes said with it */
-static void jmp_item(int disc_fd, const char *path, const char *id)
+static void jmp_item(int disc_fd, const char *path, const char *id, bool own)
 {
     JmpInfo info;
     char why[200] = "";
@@ -1847,11 +1971,8 @@ static void jmp_item(int disc_fd, const char *path, const char *id)
     memset(m, 0, sizeof(*m));
     snprintf(m->id, sizeof(m->id), "%s", id);
     snprintf(m->name, sizeof(m->name), "%s", id);
-    if (info.notes[0]) {
-        snprintf(m->desc, sizeof(m->desc), "%s %s", T(S_JMP_PATCH), info.notes);
-    } else {
-        snprintf(m->desc, sizeof(m->desc), "%s", T(S_JMP_PATCH));
-    }
+    m->own = own;
+    snprintf(m->desc, sizeof(m->desc), "%s%s%s", T(own ? S_JMP_PATCH : S_DB_PATCH), info.notes[0] ? " " : "", info.notes);
 }
 
 static void mods_load(void)
@@ -1894,9 +2015,14 @@ static void mods_load(void)
         if (ips && !nc_win_mods_ips_fits(cfg_exe_dir(), disc_fd, dirs[di], id, why, sizeof(why))) {
             continue;       /* made for another release's executable */
         }
+        /* one that comes with xbased, or the user's own, told by the list
+         * where they share a folder (Windows) */
+        char rel[200];
+        snprintf(rel, sizeof(rel), "%s/%s%s", strrchr(dirs[di], '/') + 1, names[i], ips || jmp ? "" : "/");
+        const bool own = di > 1 || !(ips ? fit_db_patch(cfg_exe_dir(), rel) : fit_db_named(cfg_exe_dir(), rel));
         if (jmp) {
             snprintf(p, sizeof(p), "%s/%s", dirs[di], names[i]);
-            jmp_item(disc_fd, p, id);
+            jmp_item(disc_fd, p, id, own);
             continue;
         }
         if (ips) {
@@ -1908,7 +2034,8 @@ static void mods_load(void)
             for (char *c = m->name; *c; c++) {
                 *c = *c == '_' ? ' ' : *c;
             }
-            snprintf(m->desc, sizeof(m->desc), "%s", T(S_IPS_PATCH));
+            snprintf(m->desc, sizeof(m->desc), "%s", T(own ? S_IPS_PATCH : S_DB_PATCH));
+            m->own = own;
             continue;
         }
         snprintf(p, sizeof(p), "%s/%s/mod.txt", dirs[di], names[i]);
@@ -1921,6 +2048,7 @@ static void mods_load(void)
         memset(m, 0, sizeof(*m));
         snprintf(m->id, sizeof(m->id), "%s", names[i]);
         snprintf(m->name, sizeof(m->name), "%s", names[i]);
+        m->own = own;
         for (char *s = t; s && *s;) {
             char *e = strchr(s, '\n');
             if (e) {
@@ -1958,7 +2086,7 @@ static void mods_load(void)
                 dup |= !SDL_strcasecmp(g_mods[k].id, id);
             }
             if (!dup) {
-                jmp_item(disc_fd, p, id);
+                jmp_item(disc_fd, p, id, true);
             }
         }
         SDL_free(names);
@@ -2064,6 +2192,7 @@ void scr_mods(void)
     /* online mode (#278): the game as the console runs it, the frame rate,
      * patches, mods and cheats left as they are but not used */
     const bool online = cfg_bool(&D.game, "online", false);
+    list_heading(&l, T(S_SEC_OPTIONS));
     {
         int delta = 0;
         if (list_row(&l, T(S_ONLINE_MODE), online ? T(S_ON) : T(S_OFF), &delta) || delta) {
@@ -2138,19 +2267,28 @@ void scr_mods(void)
             help = with_ban_warning(text, sizeof(text), fp ? tip : T(S_UNCAP_HELP));
         }
     }
-    /* the mods and patches, then the cheats in a section of their own,
-     * their names written properly in the interface's language */
+    /* the patches that come with xbased, the user's own and the cheats, a
+     * section each (#976); the cheats' names written properly in the
+     * interface's language */
+    static const enum UiStr k_secs[3] = {S_SEC_DATABASE, S_SEC_OWN, S_CHEATS};
     bool any_cheat = g_nxvis > 0;
     for (int i = g_nxvis; i < g_nxopts && !any_cheat; i++) {
         const char *st = xcheat_states(g_xopts[i].file);
         any_cheat = g_xopts[i].idx < (int)strlen(st) && st[g_xopts[i].idx] == '1';
     }
-    for (int pass = 0; pass < 2 && !online; pass++) {
+    for (int sec = 0; sec < 3 && !online; sec++) {
+        bool head = sec == 2 && any_cheat;
+        if (head) {
+            list_heading(&l, T(k_secs[sec]));
+        }
         for (int i = 0; i < g_nmods; i++) {
             ModItem *m = &g_mods[i];
-            if (m->cheat != (pass == 1)) {
-                any_cheat |= m->cheat;
+            if (sec != (m->cheat ? 2 : m->own ? 1 : 0)) {
                 continue;
+            }
+            if (!head) {
+                list_heading(&l, T(k_secs[sec]));
+                head = true;
             }
             char label[160];
             if (m->cheat) {
@@ -2174,9 +2312,6 @@ void scr_mods(void)
             if (list_selected(&l)) {
                 shown = m;
             }
-        }
-        if (pass == 0 && any_cheat) {
-            list_heading(&l, T(S_CHEATS));
         }
     }
     static char xhelp[512];
@@ -2577,12 +2712,9 @@ void scr_sticks(void)
             g_stick_on = s;
         }
     }
-    if (D.in.pad) {
-        /* LB and RB beside the pictures, as at a tab bar's ends */
-        const float kw = ui_text_width("LB", 17, UI_FONT_BOLD) + 22;
-        shoulder_key_at(bx[0] - 12 - 18 - kw, by + S / 2 - 15, "LB");
-        shoulder_key_at(bx[1] + S + 12 + 18, by + S / 2 - 15, "RB");
-    }
+    /* LB and RB (Q and E) beside the pictures, as at a tab bar's ends */
+    shoulder_key(bx[0] - 12 - 18 - shoulder_width(0), by + S / 2 - 15, 0);
+    shoulder_key(bx[1] + S + 12 + 18, by + S / 2 - 15, 1);
     ui_text(W / 2, by + S + 52, T(pad ? S_STICK_ROTATE : S_STICK_NO_PAD), 18, UI_FONT_REGULAR,
             pad ? UI_GREY : UI_RED, UI_ALIGN_CENTER);
 

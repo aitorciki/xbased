@@ -1,5 +1,43 @@
 # xbased changelog
 
+## 1.4.12 (2026-12)
+
+### Changes
+- Audio output in Settings > Audio has the four settings of the console itself.
+  Mono and Dolby Surround (Pro Logic) join Stereo and 5.1.
+- You can choose the device the games are heard on, instead of always the
+  system's default. The Communicator has its own microphone, output and volume
+  in the same place.
+- Settings > Display lets you choose the screen xbased opens on.
+- Settings > Controls has a USB keyboard. It plugs your keyboard into the console,
+  for the games that take one, like Phantasy Star Online (#939).
+- Mods & patches is in sections. xbased's options, the patches that come with it,
+  the ones you add and the cheats each have their own (#976).
+- With a keyboard, Q and E are shown beside the tabs they turn, as LB and RB are
+  with a controller (#969).
+- Ultimate Spider-Man's 60 FPS patch reaches 60. It stayed at 59, with a hitch
+  every second (#965).
+
+### Fixes
+- With Hybrid shaders, characters and parts of a scene could flicker or go
+  missing for a moment while a new shader was being built. They look the same
+  now from the first picture, and the stops at new effects are much shorter.
+- Phones with the graphics driver Qualcomm puts in them have Hybrid shaders too,
+  so a new effect no longer stops the game while it's built.
+- Ski Racing 2005 and 2006 didn't answer the controller (#968).
+- The in-game menu could close by itself as soon as it was opened with Back and
+  Start (#980).
+- In the touch controls' editor, changes were lost if you left it with Back or
+  closed xbased instead of pressing Done. Fainter controls also kept looking the
+  same below 50% (#946).
+- Splinter Cell: Double Agent's logos and introductions went twice as fast with
+  its 60 FPS patch (#971).
+- Opening a savestate of a game that has been moved or deleted said that the game
+  was damaged. It says now that its file is missing.
+- The frame rate counter was cut off by the rounded corners of some phones (#942).
+- On a Mac, shader presets did nothing when xbased was opened from Finder (#984),
+  and the performance display said Linux instead of macOS (#985).
+
 ## 1.4.11 (2026-12)
 
 ### Changes

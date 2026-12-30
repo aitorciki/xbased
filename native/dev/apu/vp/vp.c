@@ -3082,6 +3082,7 @@ void mcpx_apu_vp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_P
             d->monitor.frame_buf[off + i][0] += isamp[2*i];
             d->monitor.frame_buf[off + i][1] += isamp[2*i+1];
         }
+        apu_fold_voices(&d->monitor.frame_buf[off]);
 
         memset(d->vp.sample_buf, 0, sizeof(d->vp.sample_buf));
         memset(mixbins, 0, sizeof(float[32][32]));

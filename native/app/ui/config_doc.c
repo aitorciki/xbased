@@ -41,6 +41,7 @@ static const CfgDoc k_docs[] = {
     /* display */
     {"fullscreen", "Fullscreen: 1 plays games full screen, 0 in a window"},
     {"fsrate", "Full screen refresh: desktop keeps the display's mode, 60 switches to its highest multiple of 60 Hz"},
+    {"monitor", "Output screen: the name Settings shows for it (empty: where the system opens it; xbased.ini only)"},
     {"vsync", "Vertical sync: 1 on, 2 adaptive (a late frame shows at once, torn), 0 off"},
     {"maxfps", "Uncapped games' limit: refresh (the display's rate), frames a second, or 0 for none"},
     {"aspect", "Aspect ratio: auto (16:9 when the game draws widescreen or a widescreen patch is on, its movies in their "
@@ -69,7 +70,10 @@ static const CfgDoc k_docs[] = {
                  "them"},
     {"shaders.reset", "Mark of the settings' one-time migrations, leave it as it is"},
     /* audio */
-    {"audio", "Audio output: stereo, or 5.1 for Dolby Digital games"},
+    {"audio", "Audio output: stereo, mono, surround (Dolby Surround, for a Pro Logic receiver) or 5.1 for Dolby Digital "
+              "games"},
+    {"audio.device", "Output device: the name Settings shows for it, of every game's sound and the menu's (empty: the "
+                     "system's default; xbased.ini only)"},
     {"volume", "Volume: percent, 0 to 200"},
     {"mutebg", "Mute in background: 1 silences the game while its window isn't in front, 0 doesn't"},
     {"soundtracks", "Custom soundtracks: a folder of music the games get as the console's soundtracks (empty: off)"},
@@ -125,7 +129,12 @@ static const CfgDoc k_docs[] = {
     {"gun.sight", "Light gun sight: on, stick (only guns aimed with a stick) or off"},
     {"gun.aim", "A light gun on a stick: move (the stick moves the sight) or point (the stick points at the spot)"},
     {"voice", "Xbox Communicator in player 1's controller: 1 plugged in, 0 not"},
+    {"voice.mic", "Communicator microphone: the device's name (empty: the system's default; xbased.ini only)"},
+    {"voice.device", "Communicator output: the name of the device its voices are heard on (empty: the system's default; "
+                     "xbased.ini only)"},
+    {"voice.volume", "Communicator volume: percent, 0 to 200 (xbased.ini only)"},
     {"mu", "Memory unit in player 1's controller: 1 plugged in, 0 not"},
+    {"usbkbd", "USB keyboard, for the games that take one (Phantasy Star Online): 1 plugged in, 0 not"},
     {"ff.speed", "Fast forward speed: how many times faster the game goes, 2 to 16"},
     {"hk.*", "Keyboard shortcut: [Ctrl+][Alt+][Shift+]<key's name>, or none"},
     {"hkpad.*", "Controller shortcut: none, guide, touchpad, share, paddle1-4, misc2-6, button<n> (a controller's own button outside SDL's mapping, a handheld's M1 or M2), or guide+ or back+ a button (back+start)"},

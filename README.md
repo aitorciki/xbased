@@ -75,13 +75,13 @@ feel like a console. You don't need a BIOS, an MCPX ROM or a hard disk image.
 
 | Platform | File | |
 |---|---|---|
-| **Windows** 10/11 (x64) | `xbased-1.4.11-windows-x64.zip` | Unzip it into any folder and run `xbased.exe`. There's nothing to install, and everything stays in that folder. |
-| **Windows** 11 (ARM64), experimental | `xbased-1.4.11-windows-arm64.zip` | The same as on x64, for computers with an ARM processor. |
-| **Linux** (x86-64) | `xbased-1.4.11-x86_64.AppImage` | Make it executable with `chmod +x` and run it. It needs Ubuntu 22.04 or newer, or any distribution of the same age. |
-| **Linux** (ARM64), experimental | `xbased-1.4.11-aarch64.AppImage` | The same as on x86-64, for ARM computers. |
-| **Mac** (Apple Silicon), experimental | `xbased-1.4.11-macos-arm64.zip` | Unzip it and move `xbased.app` to Applications. It needs macOS 13 or newer, and the [Mac guide](docs/MAC.md) shows how to open it the first time. |
-| **Android** (ARM64), experimental | `xbased-1.4.11-android-arm64.apk` | Open it on the phone or tablet to install it. It needs Android 10 or newer, and the [Android guide](docs/ANDROID.md) has the steps. On Snapdragon phones the Turnip driver is highly recommended, since with Qualcomm's own many games draw wrong. |
-| **Xbox** Series X\|S (Developer Mode) | `xbased-1.4.11-xbox-x64.appx` | Install it from your PC through the console's Device Portal. The [Xbox guide](docs/XBOX.md) has the steps. |
+| **Windows** 10/11 (x64) | `xbased-1.4.12-windows-x64.zip` | Unzip it into any folder and run `xbased.exe`. There's nothing to install, and everything stays in that folder. |
+| **Windows** 11 (ARM64), experimental | `xbased-1.4.12-windows-arm64.zip` | The same as on x64, for computers with an ARM processor. |
+| **Linux** (x86-64) | `xbased-1.4.12-x86_64.AppImage` | Make it executable with `chmod +x` and run it. It needs Ubuntu 22.04 or newer, or any distribution of the same age. |
+| **Linux** (ARM64), experimental | `xbased-1.4.12-aarch64.AppImage` | The same as on x86-64, for ARM computers. |
+| **Mac** (Apple Silicon), experimental | `xbased-1.4.12-macos-arm64.zip` | Unzip it and move `xbased.app` to Applications. It needs macOS 13 or newer, and the [Mac guide](docs/MAC.md) shows how to open it the first time. |
+| **Android** (ARM64), experimental | `xbased-1.4.12-android-arm64.apk` | Open it on the phone or tablet to install it. It needs Android 10 or newer, and the [Android guide](docs/ANDROID.md) has the steps. On Snapdragon phones the Turnip driver is highly recommended, since with Qualcomm's own many games draw wrong. |
+| **Xbox** Series X\|S (Developer Mode) | `xbased-1.4.12-xbox-x64.appx` | Install it from your PC through the console's Device Portal. The [Xbox guide](docs/XBOX.md) has the steps. |
 
 You can get them all from **[Releases](https://github.com/crazyriddler/xbased/releases/latest)**.
 
@@ -243,7 +243,10 @@ console in Developer Mode and a USB drive for your games.
   its buttons can be assigned like keys.
 - The Xbox Communicator puts a voice headset in player 1's controller, using
   your PC's microphone and speakers, for games with voice chat or voice
-  commands.
+  commands. You choose the microphone, where the voices are heard and how
+  loud they are.
+- Your keyboard can be plugged into the console as a USB one, for the games
+  that take one, like Phantasy Star Online.
 - The sticks keep their round range with a 5% dead zone, and either one can
   be made square. A screen shows both sticks live, the full range and the
   range yours reaches. Each stick gets its own range, shape and dead zones
@@ -252,8 +255,13 @@ console in Developer Mode and a USB drive for your games.
   the full press.
 - PAL games run at 60 Hz, like a console with its PAL-60 setting on. You can
   pick 50 Hz instead, for all games or for one.
-- Sound can be stereo or 5.1 surround. In 5.1 you get the games' Dolby
-  Digital mix on six channels (Settings › Audio, stereo by default).
+- Sound can be stereo, mono, Dolby Surround or 5.1, as on the console. Dolby
+  Surround is for a Pro Logic receiver on a stereo connection, and in 5.1 you
+  get the games' Dolby Digital mix on six channels (Settings › Audio, stereo
+  by default).
+- You can choose the sound device, and the screen xbased opens on if you have
+  more than one. While yours isn't connected it uses the system's default, and
+  it goes back to yours when it returns.
 - You can play online through Insignia, the community's Xbox Live
   replacement, or XLink Kai, and over System Link on your network.
 - The interface comes in 11 languages and starts in your system's. Games
@@ -515,7 +523,7 @@ here thanks to them.
 
 ## Code signing policy
 
-The Windows versions up to 1.4.11 aren't signed. I've applied to get the next
+The Windows versions up to 1.4.12 aren't signed. I've applied to get the next
 ones signed. Free code signing provided by [SignPath.io](https://about.signpath.io),
 certificate by [SignPath Foundation](https://signpath.org).
 

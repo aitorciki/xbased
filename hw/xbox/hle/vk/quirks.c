@@ -387,6 +387,13 @@ static const HleQuirk k_quirks[] = {
      * Turnip: whole passes took Blinx there from 29.6 to 28.1 (it chooses how
      * to draw each by what it holds). Arm's own not measured. */
     { HLE_QUIRK_FEW_SUBMITS, "few_submits", qualcomm_proprietary },
+    /* The same phone and driver (2026-12-30): Halo's water and Halo 2's soldiers
+     * wrong while the interpreters drew them, right on Turnip and on the PC by the
+     * same text. Asking for the loop unrolled changed nothing, nor did copies of
+     * the inputs; an if of its own for each way to a coordinate cured one text and
+     * not the next. Written out it is right in both, and slower: Far Cry drawn
+     * whole by them 1.5 to 2.0 fps for 2.8, so the full form alone. */
+    { HLE_QUIRK_STAGE_LOOP, "stage_loop", qualcomm_proprietary },
 };
 
 static uint32_t g_defaults;

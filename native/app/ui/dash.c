@@ -8,6 +8,7 @@
 #include "native/app/ui/console_cfg.h"
 #include "native/app/ui/dash_int.h"
 #include "native/app/ui/dash_disc.h"
+#include "native/app/screen.h"
 #include "native/app/soundtracks.h"
 #include "native/app/shader_opts.h"
 #include "native/app/ui/input_map.h"
@@ -25,6 +26,8 @@
 #endif
 #include "native/app/win_session.h"
 #include "native/core/nc.h"
+#include "native/dev/sounddev.h"
+#include "native/dev/usb.h"
 #include "native/hle/hle_native.h"
 #include "native/arcade/card.h"
 #include "native/arcade/chihiro.h"
@@ -656,6 +659,24 @@ static void cursor(bool show)
  * pressing it again closes it as Resume does (#404) */
 static ImMap g_ig_map;
 
+/* Start held as the menu opened (Back and Start open it). Pressed in the
+ * same moment as Back, its press came after the menu was up and closed it
+ * at once (#980): Start counts once it's been let go. */
+static bool g_start_wait;
+
+static bool start_held(void)
+{
+    int n = 0;
+    SDL_JoystickID *ids = SDL_GetGamepads(&n);
+    bool any = false;
+    for (int i = 0; ids && i < n && !any; i++) {
+        SDL_Gamepad *gp = SDL_GetGamepadFromID(ids[i]);
+        any = gp && SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_START);
+    }
+    SDL_free(ids);
+    return any;
+}
+
 /* the menu's shortcut on the controller, its button as pressed (im_face's) */
 static bool menu_pad_shortcut(const SDL_GamepadButtonEvent *b, int button)
 {
@@ -1036,7 +1057,7 @@ static void poll_input(void)
             } else if (k == SDLK_Y || k == SDLK_TAB) {
                 in->y = true;
             } else if (k == SDLK_F11 || (k == SDLK_RETURN && (e.key.mod & SDL_KMOD_ALT))) {
-                SDL_SetWindowFullscreen(g_win, !(SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN));
+                screen_toggle(g_win);
             }
             break;
         }
@@ -1257,7 +1278,10 @@ static void poll_input(void)
             case SDL_GAMEPAD_BUTTON_NORTH: in->y |= down; break;
             case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: in->lb |= down; break;
             case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: in->rb |= down; break;
-            case SDL_GAMEPAD_BUTTON_START: in->start |= down; break;
+            case SDL_GAMEPAD_BUTTON_START:
+                in->start |= down && !g_start_wait;
+                g_start_wait &= down;
+                break;
             case SDL_GAMEPAD_BUTTON_BACK: in->view |= down; break;
             case SDL_GAMEPAD_BUTTON_LEFT_STICK:
             case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
@@ -2260,7 +2284,9 @@ static const struct {
 #ifndef XBASED_UWP
     {S_VSYNC, S_H_VSYNC_MODES, HELP_NOW},   /* (adaptive's too; the Xbox has no row) */
 #endif
-    {S_FSRATE, S_H_FSRATE, HELP_NOW},
+    {S_FSRATE, S_H_FSRATE, HELP_NOW}, {S_OUT_SCREEN, S_H_OUT_SCREEN, HELP_NOW},
+    {S_AUDIO_DEVICE, S_H_AUDIO_DEVICE, HELP_NOW}, {S_VOICE_MIC, S_H_VOICE_MIC, HELP_NOW},
+    {S_VOICE_OUT, S_H_VOICE_OUT, HELP_NOW}, {S_VOICE_VOLUME, S_H_VOICE_VOLUME, HELP_NOW},
     {S_MAXFPS, S_H_MAXFPS, HELP_ON_RESUME}, {S_AUDIO_OUTPUT, S_H_AUDIO_OUT, HELP_NEXT_START},
     {S_VOLUME, S_H_VOLUME, HELP_ON_RESUME}, {S_MUTE_BG, S_H_MUTE_BG, HELP_ON_RESUME},
     {S_UI_SOUNDS, S_H_UI_SOUNDS, HELP_NOW}, {S_CONSOLE_LANG, S_H_CONSOLE_LANG, HELP_NEXT_START},
@@ -2285,6 +2311,7 @@ static const struct {
     {S_MOUSE_SENS, S_H_MOUSE_SENS, HELP_ON_RESUME}, {S_GUN_SIGHT, S_H_GUN_SIGHT, HELP_ON_RESUME},
     {S_PRESS_AMOUNT, S_H_PRESS_AMOUNT, HELP_ON_RESUME}, {S_FF_SPEED, S_H_FF_SPEED, HELP_ON_RESUME},
     {S_COMMUNICATOR, S_H_COMMUNICATOR, HELP_NEXT_START}, {S_MEMORY_UNIT, S_H_MEMORY_UNIT, HELP_NEXT_START},
+    {S_USB_KEYBOARD, S_H_USB_KEYBOARD, HELP_NEXT_START},
 #ifdef __ANDROID__
     {S_TOUCH_PAD, S_H_TOUCH_PAD, HELP_ON_RESUME}, {S_TOUCH_OPACITY, S_H_TOUCH_OPACITY, HELP_ON_RESUME},
     {S_TOUCH_STICKS, S_H_TOUCH_STICKS, HELP_ON_RESUME},
@@ -5164,6 +5191,7 @@ static bool dash_start(SDL_Window *win, const char *exe)
 #endif
     g_kbm_used = false;
     g_game_running = false;
+    g_start_wait = false;
     snprintf(D.exe, sizeof(D.exe), "%s", exe);
     char p[1200];
     snprintf(p, sizeof(p), "%s", cfg_global_path());
@@ -5265,6 +5293,29 @@ static void dash_back(void)
     }
 }
 
+/* The devices and the window as the settings have them, at once as one
+ * changes (nothing while none does) */
+static void devices_follow(void)
+{
+    nc_sound_choose(NC_SOUND_OUT, cfg_get(&D.global, "audio.device"));
+    nc_sound_choose(NC_SOUND_MIC, cfg_get(&D.global, "voice.mic"));
+    nc_sound_choose(NC_SOUND_VOICE, cfg_get(&D.global, "voice.device"));
+    nc_comm_set_volume(cfg_int(&D.global, "voice.volume", 100));
+    screen_choose(cfg_get(&D.global, "monitor"));
+    screen_follow(g_win);
+#if !defined(XBASED_UWP) && !defined(__ANDROID__)
+    static bool s_seen, s_full, s_60;   /* (told as they change: F11 is another way) */
+    const char *rate = cfg_get(&D.global, "fsrate");
+    const bool full = cfg_bool(&D.global, "fullscreen", true), at60 = rate && !strcmp(rate, "60");
+    if (s_seen && (full != s_full || at60 != s_60)) {
+        screen_full(g_win, full, at60);
+    }
+    s_seen = true;
+    s_full = full;
+    s_60 = at60;
+#endif
+}
+
 int dash_run(SDL_Window *win, const char *exe)
 {
     g_win = win;
@@ -5297,7 +5348,8 @@ int dash_run(SDL_Window *win, const char *exe)
             warm_at = 0;
             const char *sh = cfg_get(&D.global, "shaders");
             if (!sh || !*sh || !strcmp(sh, "hybrid")) {
-                nc_hle_warm();
+                const char *sc = cfg_get(&D.global, "scale");
+                nc_hle_warm(sc ? atoi(sc) : 1);
             }
         }
         /* the disc in a drive (#606): looked for while no game has the drive */
@@ -5308,6 +5360,7 @@ int dash_run(SDL_Window *win, const char *exe)
         }
         poll_input();
         auto_poll();
+        devices_follow();
 #ifdef XBASED_DEVCTL
         nc_devctl_idle();   /* (the dev tools' pictures and quit, no game running) */
 #endif
@@ -5744,6 +5797,7 @@ int dash_ingame(SDL_Window *win, const char *key, const char *title, const char 
 #endif
     g_kbm_used = g_pad_hint == 0;     /* (opened from the keyboard: its hints) */
     g_game_running = true;
+    g_start_wait = start_held();
     dirs_forget();
     g_win = win;
     ptr_install(win);   /* xbased's pointer (pointer.h) */
@@ -5819,6 +5873,7 @@ int dash_ingame(SDL_Window *win, const char *key, const char *title, const char 
         const float ek = ease(k);
         poll_input();
         auto_poll();
+        screen_follow(g_win);
 #ifdef __ANDROID__
         {
             /* a front end's game (#843): the menu goes, the game's loop takes it */

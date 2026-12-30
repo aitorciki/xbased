@@ -41,6 +41,8 @@ void hle_back_urgent(void);
 /* Timeline value = GPU time. Any thread. */
 uint64_t hle_tl_completed(void);
 uint64_t hle_tl_submitted(void);
+/* The time the GPU had nothing of the game's to do, in all (ns) */
+int64_t hle_tl_idle_ns(void);
 void hle_tl_wait(uint64_t value);
 /* ... for ns at most: whether it was reached */
 bool hle_tl_wait_for(uint64_t value, uint64_t ns);

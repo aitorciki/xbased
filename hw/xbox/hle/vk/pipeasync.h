@@ -80,9 +80,10 @@ void hle_pipe_mark_worker(void);
 void hle_pipe_set_yield(bool (*fn)(void));
 
 /* Render thread: key's build queued on the workers (vsh: its vertex
- * program's hash, for the record); false if the queue is full. */
+ * program's hash, for the record), behind those of its rank and of lower
+ * ones; false if the queue is full. */
 bool hle_pipe_queue(uint64_t hash, const void *key, uint64_t vsh, const uint32_t *tok,
-                    uint32_t nslots);
+                    uint32_t nslots, uint32_t rank);
 /* Render thread: a build finished since the last call (recorded when made);
  * false when none. */
 bool hle_pipe_take(uint64_t *hash, VkPipeline *p, HlePbResult *r);
@@ -92,6 +93,8 @@ uint32_t hle_pipe_inflight(void);
  * built whole (hle_pipe_whole_interpreters): a new shader's draw waits a
  * little for its build (vk/draw.c pipe_wait) before it is skipped. */
 bool hle_pipe_wait_on(void);
+/* Render thread: hash's build, if still queued, the next one taken. */
+void hle_pipe_hurry(uint64_t hash);
 /* Render thread: hash's queued build waited for until `until`
  * (g_get_monotonic_time); true once it is done (hle_pipe_take has it). */
 bool hle_pipe_wait(uint64_t hash, int64_t until);

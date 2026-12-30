@@ -33,10 +33,13 @@
 - The patches placed are listed in <repo>/mods/patches.txt (path, size,
   FNV-1a 64): xbased offers those only on an executable sold in North
   America whose code they fit (native/app/mod_fit.c); the user's own as
-  they are.
+  they are. After them, by name, the .JMP patches and the mods that ship
+  (list_mods.py).
 - An etm dir of "-" leaves the cheats as they are.
 """
 import argparse, hashlib, json, os, re, shutil, struct, sys, unicodedata
+
+import list_mods
 
 
 def u32(b, o):
@@ -322,6 +325,7 @@ def main():
                 '# there whose code they fit (native/app/mod_fit.c)\n')
         for g in sorted(shipped):
             o.write(g + '\n')
+    list_mods.write(a.out)
     print('patches: %d placed, %d removed from non-USA releases, %d not matched to a title' %
           (placed, removed, len(unmatched)))
     for u in unmatched:

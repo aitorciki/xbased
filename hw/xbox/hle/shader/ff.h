@@ -66,8 +66,8 @@ typedef struct HleFfPush {
     float mvp[16];                    /* 0-5 the fog left (vsh.c tail), 6 a wide line's
                                          half width (vk/draw.c line_quads), 7
                                          HLE_ZCLIP_INV_GLSL's, 8 and 9 HLE_ZRANGE_GLSL's
-                                         (under W-buffering HLE_WBUF_*_GLSL's); once a
-                                         matrix */
+                                         (under W-buffering HLE_WBUF_*_GLSL's), 10-15 the
+                                         interpreters' (uber.h); once a matrix */
     float vp[2];                      /* D3D screen pixels -> NDC: 2 aa / target w,
                                          -2 aa / target h, then + (-1, 1) (aa: the
                                          NV2A's antialiasing scale, else 1) */
@@ -75,7 +75,8 @@ typedef struct HleFfPush {
     uint32_t tex[HLE_FF_STAGES];      /* image index | sampler index << 16, bits
                                          28: HLE_TEX_SMOOTH2D, 29-30: HLE_TEX_CONV,
                                          31: HLE_TEX_NEAREST */
-    uint32_t tfactor;                 /* 0 (the texture stages' factor once) */
+    uint32_t tfactor;                 /* 1: a big 2D piece the interpreters draw read as a
+                                         stretched one (once the texture stages' factor) */
     uint32_t bumpl[3];                /* stages 1..3: BUMPENVLSCALE, LOFFSET (half
                                          pair) */
     float alpha_ref;                  /* ALPHAREF / 255 */
@@ -226,6 +227,12 @@ const char *hle_mulz_glsl(void);
  * more pixels at once the fewer a shader takes (HLE_QUIRK_REG_ARRAYS). Else a
  * variable each, picked by a switch. */
 extern bool g_hle_glsl_regs;
+/* The interpreters' pixel stage: a border's own colour (psh.h HLE_PSH_BORDER),
+ * where the device's samplers can't give it (vk/vkdev.h HleCaps.border_two) */
+extern bool g_hle_glsl_border;
+/* ... and its full form's texture stages written out one after another instead of
+ * gone through in a loop (vk/quirks.h HLE_QUIRK_STAGE_LOOP) */
+extern bool g_hle_glsl_stages;
 
 /* ... and it reads all their vertex stage gives, used or not, for a driver that
  * keeps each stage it compiled by itself and compiles the vertex one again for

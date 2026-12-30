@@ -4326,18 +4326,20 @@ void hle_present_end(const HleFitIn *want, const HleFit *fit, bool fxaa, int ups
             rendering_op(cb, g_ps.view[g_ps.idx], iw, ih, VK_ATTACHMENT_LOAD_OP_LOAD);
             shot_early = true;
         }
+        /* the corners' signs: a digit's size, and how far in they are, of
+         * the window's */
+        const float dgh = HLE_OSD_H, dgw = dgh * 0.62f * (float)wh / (float)ww, in = HLE_OSD_IN * (float)MIN(ww, wh);
+        const float cx = 1.0f - 2.0f * in / (float)ww, cy = 1.0f - 2.0f * in / (float)wh;
         if (g_osd > 0 && g_ps.pipe[P_OSD]) {
             /* top left, as many digits as the number has (two at least, four
              * at most), each 0.028 of the window's height wide */
-            const float dh = 0.045f, dw = dh * 0.62f * (float)wh / (float)ww;
             const int n = (int)(g_osd + 0.5f), cells = n >= 1000 ? 4 : n >= 100 ? 3 : 2;
-            float oc[8] = { -0.98f, -0.97f, -0.98f + (float)cells * dw * 2, -0.97f + dh * 2, g_osd, 0, (float)cells, 0 };
+            float oc[8] = { -cx, -cy, -cx + (float)cells * dgw * 2, -cy + dgh * 2, g_osd, 0, (float)cells, 0 };
             quad(cb, f, SET_OSD, g_ps.pipe[P_OSD], src, oc, iw, ih);
         }
         if (g_osd_ff && g_ps.pipe[P_OSD]) {
             /* fast forward on (#404): its sign top right, three digits wide */
-            const float dh = 0.045f, dw = dh * 0.62f * (float)wh / (float)ww;
-            float oc[8] = { 0.98f - 3 * dw * 2, -0.97f, 0.98f, -0.97f + dh * 2, 0, 1, 0, 0 };
+            float oc[8] = { cx - 3 * dgw * 2, -cy, cx, -cy + dgh * 2, 0, 1, 0, 0 };
             quad(cb, f, SET_OSD, g_ps.pipe[P_OSD], src, oc, iw, ih);
         }
         if (sl) {

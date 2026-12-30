@@ -181,8 +181,8 @@ void nc_kernel_set_language_fixed(bool fixed)
     g_language_fixed = fixed;
 }
 
-/* The app's audio (nc_kernel_set_audio): stereo unless 5.1 was chosen. */
-static bool g_audio_surround;
+/* The app's audio (nc_kernel_set_audio): stereo unless another was chosen. */
+static int g_audio;
 static bool g_pal60 = true;
 
 void nc_kernel_set_pal60(bool on)
@@ -190,9 +190,9 @@ void nc_kernel_set_pal60(bool on)
     g_pal60 = on;
 }
 
-void nc_kernel_set_audio(bool surround)
+void nc_kernel_set_audio(int setting)
 {
-    g_audio_surround = surround;
+    g_audio = setting;
 }
 
 /* A time zone given (tz=, nc_kernel_set_time_zone): minutes east of UTC. */
@@ -667,14 +667,17 @@ static uint8_t *eeprom(NcKernel *k)
         if (g_language) {
             nc_wr32(g_eeprom + 0x90, (uint32_t)g_language);
         }
-        /* The audio, the app's: stereo (0), or Dolby Digital on
+        /* The audio, the app's: stereo (0), mono (1), Dolby Surround
+         * (XC_AUDIO_FLAGS_SURROUND, 2), or Dolby Digital on
          * (XC_AUDIO_FLAGS_ENABLE_AC3), the games mixing six channels, with
-         * the analog side at Dolby Surround (XC_AUDIO_FLAGS_SURROUND): the
-         * XDK's XGetAudioFlags has AC3 only with SURROUND, and a title that
-         * offers its 5.1 options on a SURROUND basic mode saw stereo.
+         * the analog side at Dolby Surround: the XDK's XGetAudioFlags has
+         * AC3 only with SURROUND, and a title that offers its 5.1 options on
+         * a SURROUND basic mode saw stereo.
          * Not what an EEPROM kept: one left at surround or mono by another
          * console played that way without a word in the settings. */
-        nc_wr32(g_eeprom + 0x98, g_audio_surround ? 0x00010002u : 0);
+        static const uint32_t audio[] = {[NC_AUDIO_STEREO] = 0, [NC_AUDIO_MONO] = 1, [NC_AUDIO_SURROUND] = 2,
+                                         [NC_AUDIO_51] = 0x00010002u};
+        nc_wr32(g_eeprom + 0x98, audio[g_audio]);
         /* And the time zone: the one the dashboard set, kept with its
          * daylight saving rules, as the console keeps it. None set (a new
          * EEPROM's zeros), or one given (tz=): the computer's offset from UTC
@@ -718,7 +721,7 @@ void nc_kernel_audio_flags_set(NcKernel *k, uint32_t flags)
     nc_wr32(g_eeprom + 0x98, flags);
     eeprom_seal();
     nc_log("xbased-native", "ex: the console's audio setting is the savestate's, %08x (%s)", flags,
-           flags & 0x00010000u ? "5.1" : "stereo");
+           flags & 0x00010000u ? "5.1" : flags & 2 ? "Dolby Surround" : flags & 1 ? "mono" : "stereo");
 }
 
 static int g_nv_no_sections = -1;       /* debug: NC_NV_NO_SECTIONS=1, XC_MAX_OS / FACTORY unknown (A/B) */
@@ -1841,7 +1844,7 @@ void nc_ex_end(bool relaunch)
     g_av_pack = NC_AV_PACK_HDTV;
     g_language = 0;
     g_language_fixed = false;
-    g_audio_surround = false;
+    g_audio = NC_AUDIO_STEREO;
     g_pal60 = true;
     g_tz_minutes = 0;
     g_tz_given = false;

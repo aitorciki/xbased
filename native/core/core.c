@@ -322,11 +322,14 @@ bool nc_core_boot(NcCore *c, int disc_fd)
         static const char cd[] = "\\Device\\CdRom0";
         static const char hd[] = "\\Device\\Harddisk0\\";
         if (!nc_state_read_info(g_loadstate, &info)) {
-            nc_hle_set_fatal(NC_FATAL_STATE, "the savestate can't be read");
+            nc_hle_set_fatal(NC_FATAL_STATE, "The savestate can't be read. Its file is missing or damaged.");
             return false;
         }
-        if ((!strncasecmp(info.xbe_path, cd, sizeof(cd) - 1) && info.xbe_path[sizeof(cd) - 1] == '\\') ||
-            !strncasecmp(info.xbe_path, hd, sizeof(hd) - 1)) {
+        const bool on_hd = !strncasecmp(info.xbe_path, hd, sizeof(hd) - 1);
+        if (disc_fd < 0 && !on_hd) {
+            return boot_failed("The game's file can't be opened.");
+        }
+        if ((!strncasecmp(info.xbe_path, cd, sizeof(cd) - 1) && info.xbe_path[sizeof(cd) - 1] == '\\') || on_hd) {
             snprintf(xbe_path, sizeof(xbe_path), "%s", info.xbe_path);
             snprintf(c->kernel.image_path, sizeof(c->kernel.image_path), "%s", info.xbe_path);
         }
@@ -497,10 +500,11 @@ void nc_core_run(NcCore *c)
            first ? first->name : "-", threads);
 }
 
-/* Hooked guest addresses: the HLE GPU's functions and device-access sites. */
+/* Hooked guest addresses: the HLE GPU's functions, device-access sites and the
+ * title's first look for its controllers (dev/ohci.c). */
 static bool core_hook_query(void *opaque, uint32_t eip)
 {
-    return nc_x86mmio_is_site(eip) || nc_hle_hook_query(opaque, eip);
+    return nc_x86mmio_is_site(eip) || eip == nc_usb_asks_at || nc_hle_hook_query(opaque, eip);
 }
 
 /* Code a title writes over: translated code has to go when its guest bytes

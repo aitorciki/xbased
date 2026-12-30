@@ -548,9 +548,11 @@ void nc_kernel_set_video(int64_t flags, int av_pack);
 void nc_kernel_set_language(int language);
 /* ... set for the game itself (a console EEPROM made new doesn't take it) */
 void nc_kernel_set_language_fixed(bool fixed);
-/* ex.c: the console's audio setting (XC_AUDIO_FLAGS): stereo, or Dolby
- * Digital on (the games mix six channels). Before the title starts. */
-void nc_kernel_set_audio(bool surround);
+/* ex.c: the console's audio setting (XC_AUDIO_FLAGS): stereo, mono, Dolby
+ * Surround, or Dolby Digital on (the games mix six channels). Before the
+ * title starts. */
+enum { NC_AUDIO_STEREO, NC_AUDIO_MONO, NC_AUDIO_SURROUND, NC_AUDIO_51 };
+void nc_kernel_set_audio(int setting);
 /* ... as the title sees it (XC_AUDIO_FLAGS), for the savestates: a title may
  * read it again at any time (kstate.c) */
 uint32_t nc_kernel_audio_flags(NcKernel *k);

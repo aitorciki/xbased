@@ -130,9 +130,9 @@ else
 fi
 # the sound's voices, sample by sample: loops, ends, streams, a start from a position
 if [ "$PLAT" = win ]; then
-  build vp_test -g "${ASAN[@]}" -D_GNU_SOURCE -DWIN32_LEAN_AND_MEAN -DNOMINMAX -D_WIN32_WINNT=0x0A00     -I. -Inative/compat/win/include -include nc_win_posix.h tests/native/apu/vp_test.c native/dev/apu/vp/resample.c native/compat/win/win.c -lws2_32 -liphlpapi     -lwinmm -lbcrypt -lsynchronization -lpthread
+  build vp_test -g "${ASAN[@]}" -D_GNU_SOURCE -DWIN32_LEAN_AND_MEAN -DNOMINMAX -D_WIN32_WINNT=0x0A00     -I. -Inative/compat/win/include -include nc_win_posix.h tests/native/apu/vp_test.c native/dev/apu/vp/resample.c native/dev/apu/fold.c native/compat/win/win.c -lws2_32 -liphlpapi     -lwinmm -lbcrypt -lsynchronization -lpthread
 else
-  build vp_test -g "${ASAN[@]}" -D_GNU_SOURCE -I. -Inative/compat/linux/include tests/native/apu/vp_test.c native/dev/apu/vp/resample.c -lm -lpthread
+  build vp_test -g "${ASAN[@]}" -D_GNU_SOURCE -I. -Inative/compat/linux/include tests/native/apu/vp_test.c native/dev/apu/vp/resample.c native/dev/apu/fold.c -lm -lpthread
 fi
 # the USB stack: a host driver's enumeration of the hubs and a gamepad, a report and rumble
 if [ "$PLAT" = win ]; then

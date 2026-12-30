@@ -483,7 +483,15 @@ static void uber_init(const VkDescriptorSetLayout *sets, uint32_t nsets, const V
 #define PUSH_PART_BYTES (4u << 20)      /* a command buffer's push blocks: 16384 */
 #define FB_SETS         1024            /* a command buffer's pooled fbfetch sets */
 
-/* caps.push off: the push blocks' set (3) and ring (push_block) */
+/* The interpreters' set (uber_make): a draw's config; the vertex arrays (g_ub.pull) */
+static const VkDescriptorSetLayoutBinding k_ub_bind[2] = {
+    { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+      NULL },
+    { 1, VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, NULL } };
+
+/* caps.push off: the push blocks' set (3) and ring (push_block), and set 2's
+ * layout without fbfetch, which no draw's own pipeline reads: the interpreters'
+ * where the device has four sets and no more (uber_make) */
 static bool push_ring_init(void)
 {
     const bool ubo = g_hle_push_in == HLE_PUSH_UNIFORM;
@@ -496,7 +504,7 @@ static bool push_ring_init(void)
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
         .bindingCount = 1, .pBindings = &b };
     VkDescriptorSetLayoutCreateInfo eci = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 2, .pBindings = k_ub_bind };
     VkDescriptorPoolSize ps = { type, 1 };
     VkDescriptorPoolCreateInfo pci = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 1,
@@ -816,6 +824,8 @@ int hle_draw_init(void)
     g_hle_glsl_fognan = hle_quirk(HLE_QUIRK_FOG_NAN);
     g_hle_glsl_mulz_min = hle_quirk(HLE_QUIRK_MULZ_MIN);
     g_hle_glsl_regs = g_hvk.caps.reg_arrays;
+    g_hle_glsl_border = g_hvk.caps.border_two;
+    g_hle_glsl_stages = hle_quirk(HLE_QUIRK_STAGE_LOOP);
 #ifdef XBASED_DOZEN
     g_hle_glsl_allin = true;
 #endif
@@ -3053,12 +3063,12 @@ static void pipe_collect(void)
  * them all (flickers), a fixed 10 ms drew a third of them. A draw a skip
  * would lose (its target not redrawn, or drawn first) waits whole.
  *
- * Where no interpreters are at all (Qualcomm's driver on phones: a build is
- * 40 ms at the median there), only a frame that would lose more than
+ * Where no interpreters are at all, only a frame that would lose more than
  * WAIT_DRAWS draws waits: another place, or a light changed on all of it. A
  * thing or two come into view are there two or three pictures later, and the
  * picture isn't held up for a build that mostly ends after the wait. 20 s of
- * six games with none of their shaders built, on an Adreno 660: 23463 draws
+ * six games with none of their shaders built, on an Adreno 660 with its own
+ * driver and without them (a build is 40 ms at the median there): 23463 draws
  * left out and pictures 4.4 s late in all (3.8 of them a game's own loads)
  * with no wait, 5963 and 5.6 s with each new one waited for up to a frame,
  * 5421 and 5.1 s this way; waited for whole, 8.6 s and stops of up to
@@ -3101,6 +3111,7 @@ static bool pipe_wait(uint64_t h, VkPipeline *p, bool must)
         return false;
     }
     const uint32_t pa = hle_hitch_enter(HLE_ACT_COMPILE);
+    hle_pipe_hurry(h);
     const bool done = hle_pipe_wait(h, must ? INT64_MAX : t0 + share - g_pw.used);
     hle_hitch_leave(pa);
     const int64_t dt = g_get_monotonic_time() - t0;
@@ -3199,10 +3210,18 @@ typedef struct AheadJob {
     uint32_t *tok;                      /* (a copy) */
     uint32_t nslots;
     uint8_t kind;
-    uint8_t first;                      /* the run's first draw waits for it (uber_warm_wait) */
+    uint32_t rank;                      /* AH_FIRST and on: the lowest is taken first */
     uint64_t h;
     uint32_t run;                       /* g_ah.run[] as it was queued: another now, an orphan */
 } AheadJob;
+
+/* A job's rank: what the run's first draw waits for (uber_warm_wait), then the
+ * interpreters' a draw wants and the look-ahead's, then the draws' own by the
+ * GPU time they save, the interpreters drawing them meanwhile (build_rank): a
+ * title's first frame asks for hundreds, over a second of builds, and a few
+ * passes over the whole frame took half of what it cost (Hitman: Blood Money
+ * at 3x on a Radeon 890M: four draws of the 500, 20 ms of the 37) */
+enum { AH_FIRST, AH_SOON, AH_OWN };
 
 /* a kept build, for the render thread (ahead_collect); AH_KEEP's key and
  * program for the title's pipeline record (pipeasync.c), whose prebuild at the
@@ -3236,7 +3255,7 @@ static struct {
     unsigned bqh, bqn, bg_run, bg_max;
     unsigned nth;                       /* the threads (bg_max: all of them with no game drawing) */
     unsigned running, run_max;          /* jobs being built, and at once at most */
-    bool beside;                        /* only the first draw's (AheadJob.first) are taken: the
+    bool beside;                        /* only the first draw's (AH_FIRST) are taken: the
                                          * title's prebuild has the other threads */
     unsigned urunning;                  /* the interpreters' of those */
     unsigned alone;                     /* and those of a stage by itself (UB_ALONE) */
@@ -3255,7 +3274,15 @@ static _Thread_local bool t_ahead;      /* this thread builds ahead (for the log
  * linked from their parts only where both are built (HLE_PB_COMPILE if not) */
 static _Thread_local bool t_uber;
 static _Thread_local bool t_have;
-static bool ahead_push(const PipeKey *k, const uint32_t *tok, uint32_t ns, uint8_t kind, uint64_t h);
+static bool ahead_push(const PipeKey *k, const uint32_t *tok, uint32_t ns, uint8_t kind, uint64_t h, uint32_t rank);
+static uint32_t g_rank;                 /* the draw's at hand, or looked ahead at (build_rank) */
+
+/* What goes over the picture first (a pass over all of it, the sky, water,
+ * light), then what lays it; of each the fewest vertices, the widest triangles */
+static uint32_t build_rank(const HleCmdDraw *c, bool lays)
+{
+    return AH_OWN + (lays ? 0x10000 : 0) + MIN(c->count, 0xFFFFu);
+}
 
 /* (g_ah.mu held) the job a thread may take now, or NULL. While one compiles a
  * stage by itself (UB_ALONE) the pipelines made of such stages wait for it (two
@@ -3268,7 +3295,7 @@ static AheadJob *ahead_next(void)
     }
     if (g_ah.qn) {
         AheadJob *j = &g_ah.q[g_ah.qh];
-        return (j->first ? g_ah.alone && !UB_APART(&j->key) : g_ah.beside) ? NULL : j;
+        return (j->rank == AH_FIRST ? g_ah.alone && !UB_APART(&j->key) : g_ah.beside) ? NULL : j;
     }
     while (g_ah.bqn && g_ah.bq[g_ah.bqh].kind == AH_DROP) {     /* (taken, or moved to the queue above) */
         g_ah.bqh = (g_ah.bqh + 1) % AHEAD_QUEUE;
@@ -3443,7 +3470,7 @@ static void dry_note(const PipeKey *k)
     }
     if (hle_pipe_wait_on()) {
         /* (the workers build it beside the draw waiting: pipe_wait) */
-        if (g_dr.npipes < HLE_MAX_PIPES && hle_pipe_queue(h, want, want->vsh, tok, ns)) {
+        if (g_dr.npipes < HLE_MAX_PIPES && hle_pipe_queue(h, want, want->vsh, tok, ns, g_rank)) {
             pipe_add(h, VK_NULL_HANDLE, PIPE_PENDING);
             g_dr.async_queued++;
         }
@@ -3452,7 +3479,7 @@ static void dry_note(const PipeKey *k)
     if (!ahead_first(h)) {
         return;
     }
-    ahead_push(want, tok, ns, hle_gpl_on() ? AH_PARTS : AH_FULL, h);
+    ahead_push(want, tok, ns, hle_gpl_on() ? AH_PARTS : AH_FULL, h, AH_SOON);
 }
 
 /* (render thread) the pipeline of key h from the look-ahead's threads, waited
@@ -3573,6 +3600,16 @@ static unsigned ahead_ubers(void)
 }
 #endif
 
+/* (g_ah.mu held, room in the queue) a job's place there: behind those of its rank */
+static AheadJob *ahead_place(uint32_t rank)
+{
+    unsigned at = g_ah.qn++;
+    for (; at && g_ah.q[(g_ah.qh + at - 1) % AHEAD_QUEUE].rank > rank; at--) {
+        g_ah.q[(g_ah.qh + at) % AHEAD_QUEUE] = g_ah.q[(g_ah.qh + at - 1) % AHEAD_QUEUE];
+    }
+    return &g_ah.q[(g_ah.qh + at) % AHEAD_QUEUE];
+}
+
 /* An interpreters' pipeline (AH_UBER) to the warm-up's queue */
 static bool ahead_push_bg(const PipeKey *k, uint64_t h)
 {
@@ -3585,7 +3622,7 @@ static bool ahead_push_bg(const PipeKey *k, uint64_t h)
         j->tok = NULL;
         j->nslots = 0;
         j->kind = AH_UBER;
-        j->first = 0;
+        j->rank = AH_SOON;
         j->h = h;
         j->run = g_ah.run[1];
         g_ah.bqn++;
@@ -3604,15 +3641,9 @@ static void ahead_promote(uint64_t h, bool first)
     for (unsigned n = 0; n < g_ah.bqn; n++) {
         AheadJob *b = &g_ah.bq[(g_ah.bqh + n) % AHEAD_QUEUE];
         if (b->kind == AH_UBER && b->h == h && g_ah.qn < AHEAD_QUEUE) {
-            b->first = first;
-            unsigned at = g_ah.qn;      /* (a first draw's before the others) */
-            for (; first && at && !g_ah.q[(g_ah.qh + at - 1) % AHEAD_QUEUE].first; at--) {
-                g_ah.q[(g_ah.qh + at) % AHEAD_QUEUE] = g_ah.q[(g_ah.qh + at - 1) % AHEAD_QUEUE];
-            }
-            g_ah.q[(g_ah.qh + at) % AHEAD_QUEUE] = *b;
-            g_ah.qn++;
+            b->rank = first ? AH_FIRST : AH_SOON;
+            *ahead_place(b->rank) = *b;
             b->kind = AH_DROP;
-            b->first = 0;
             __atomic_fetch_add(&g_ah_work, 1, __ATOMIC_RELAXED);
             hle_cond_signal(&g_ah.cv);
             break;
@@ -3623,21 +3654,20 @@ static void ahead_promote(uint64_t h, bool first)
 
 /* (render thread) a job to the look-ahead's threads (started at the first);
  * false when the queue is full */
-static bool ahead_push(const PipeKey *k, const uint32_t *tok, uint32_t ns, uint8_t kind, uint64_t h)
+static bool ahead_push(const PipeKey *k, const uint32_t *tok, uint32_t ns, uint8_t kind, uint64_t h, uint32_t rank)
 {
     ahead_start();
     bool ok = false;
     hle_mutex_lock(&g_ah.mu);
     if (g_ah.qn < AHEAD_QUEUE) {
-        AheadJob *j = &g_ah.q[(g_ah.qh + g_ah.qn) % AHEAD_QUEUE];
+        AheadJob *j = ahead_place(rank);
         j->key = *k;
         j->tok = tok ? g_memdup2(tok, 16 * ns) : NULL;
         j->nslots = ns;
         j->kind = kind;
-        j->first = 0;
+        j->rank = rank;
         j->h = h;
         j->run = g_ah.run[kind == AH_UBER];
-        g_ah.qn++;
         __atomic_fetch_add(&g_ah_work, 1, __ATOMIC_RELAXED);
         hle_cond_signal(&g_ah.cv);
         ok = true;
@@ -3782,8 +3812,8 @@ static struct {
     unsigned scur;
     UbPipe pipes[UB_PIPES];
     unsigned npipes;
-    struct UbFmt { uint32_t c, d; bool two_d; } fmt[8]; /* the target formats built ahead (uber_forms), the
-                                                 * 2D draws' form too */
+    struct UbFmt { uint32_t c, d; bool two_d, rest; } fmt[24]; /* the target formats built ahead (uber_forms):
+                                                 * the 2D draws' form too; more than the full one */
     unsigned nfmt;
     bool whole;                         /* built whole: no pipeline libraries (uber_init) */
     bool pull;                          /* whole, the layout the pipeline's: their vertex stage
@@ -3874,26 +3904,34 @@ static void uber_init(const VkDescriptorSetLayout *sets, uint32_t nsets, const V
     }
 }
 
+/* A device with no set to spare after the draws' four: the third of them, which
+ * they don't read without fbfetch (push_ring_init), is the interpreters' there */
+static bool uber_spare_set(void)
+{
+    return g_ub_base.nsets == 4 && !g_hvk.caps.fbfetch && g_hvk.props.limits.maxBoundDescriptorSets < 5;
+}
+
 /* Their device objects and texts, once a process (kept from run to run on
  * purpose: the device's, the same for every title): 0 the objects failed,
  * 1 the texts, 2 made. */
 static int uber_make(void)
 {
     const uint32_t nsets = g_ub_base.nsets;
-    const VkDescriptorSetLayoutBinding b[2] = {
-        { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-          NULL },
-        { 1, VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, NULL } };
+    const bool spare = uber_spare_set();
     VkDescriptorSetLayoutCreateInfo lci = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = g_ub.pull ? 2 : 1,
-        .pBindings = b };
+        .pBindings = k_ub_bind };
     const VkDescriptorPoolSize ps[2] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1 },
                                          { VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, 1 } };
     VkDescriptorPoolCreateInfo pci = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 1, .poolSizeCount = g_ub.pull ? 2 : 1,
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 1, .poolSizeCount = g_ub.pull || spare ? 2 : 1,
         .pPoolSizes = ps };
-    if (T.vkCreateDescriptorSetLayout(g_hvk.dev, &lci, NULL, &g_ub.dsl) != VK_SUCCESS ||
-        T.vkCreateDescriptorPool(g_hvk.dev, &pci, NULL, &g_ub.pool) != VK_SUCCESS) {
+    if (spare) {
+        g_ub.dsl = g_dr.edsl;
+    } else if (T.vkCreateDescriptorSetLayout(g_hvk.dev, &lci, NULL, &g_ub.dsl) != VK_SUCCESS) {
+        return 0;
+    }
+    if (T.vkCreateDescriptorPool(g_hvk.dev, &pci, NULL, &g_ub.pool) != VK_SUCCESS) {
         return 0;
     }
     VkDescriptorSetLayout all[8];
@@ -3911,8 +3949,12 @@ static int uber_make(void)
     VkBufferCreateInfo bci = {
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = size,
         .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, .sharingMode = VK_SHARING_MODE_EXCLUSIVE };
-    if (T.vkCreatePipelineLayout(g_hvk.dev, &pli, NULL, &g_ub.layout) != VK_SUCCESS ||
-        T.vkAllocateDescriptorSets(g_hvk.dev, &ai, &g_ub.ds) != VK_SUCCESS ||
+    if (spare) {
+        g_ub.layout = g_dr.layout;
+    } else if (T.vkCreatePipelineLayout(g_hvk.dev, &pli, NULL, &g_ub.layout) != VK_SUCCESS) {
+        return 0;
+    }
+    if (T.vkAllocateDescriptorSets(g_hvk.dev, &ai, &g_ub.ds) != VK_SUCCESS ||
         T.vkCreateBuffer(g_hvk.dev, &bci, NULL, &g_ub.buf) != VK_SUCCESS) {
         return 0;
     }
@@ -3937,8 +3979,8 @@ static int uber_make(void)
     T.vkUpdateDescriptorSets(g_hvk.dev, 1, &w, 0, NULL);
     if (g_ub.pull) {
         const VkBufferViewCreateInfo vci = {
-            .sType = VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO, .buffer = g_harena.buf, .format = VK_FORMAT_R32_UINT,
-            .range = VK_WHOLE_SIZE };
+            .sType = VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO, .buffer = g_harena.buf,
+            .format = VK_FORMAT_R32G32B32A32_UINT, .range = VK_WHOLE_SIZE };
         if (T.vkCreateBufferView(g_hvk.dev, &vci, NULL, &g_ub.arr) != VK_SUCCESS) {
             return 0;
         }
@@ -3949,7 +3991,7 @@ static int uber_make(void)
         T.vkUpdateDescriptorSets(g_hvk.dev, 1, &wa, 0, NULL);
     }
     enum { SRC = 65536 };
-    g_ub.set = nsets;
+    g_ub.set = spare ? 2 : nsets;
     g_ub.vsrc = g_malloc(SRC);
     bool ok = g_ub.map && hle_uber_vs_glsl(g_ub.vsrc, SRC, g_ub.set, g_ub.pull ? g_ub.unit : 0);
     for (unsigned d = 0; d < HLE_UBER_DEPTHS; d++) {
@@ -3977,23 +4019,6 @@ static int uber_debug(void)
     return e && *e ? atoi(e) : -1;
 }
 
-/* A driver that builds a pipeline after another (HLE_QUIRK_NO_INTERP), or a
- * phone's that would build the interpreters whole, one for each state the
- * draws have: seconds of its cores and heat for a shader that draws a few
- * frames (and Qualcomm's draws their pictures wrong, at 130 to 230 ms a frame
- * on an Adreno 660). New shaders are left out until they're built instead,
- * after a wait where many would be (pipe_wait; not on the first kind).
- * (g_ub.whole and g_ub.dyn set) */
-static bool uber_phone_off(void)
-{
-#ifdef __ANDROID__
-    const bool whole = g_ub.whole && !g_ub.dyn;
-#else
-    const bool whole = false;
-#endif
-    return uber_debug() < 0 && (whole || hle_quirk(HLE_QUIRK_NO_INTERP));
-}
-
 /* The interpreters' objects, texts and how theirs are built, once a process:
  * at the app's start (hle_draw_warm), else at the first run that has them
  * on. False where the host can't have them. */
@@ -4003,7 +4028,7 @@ static bool uber_setup(void)
         return g_ub_base.made == 2;
     }
     g_ub_base.made = 0;
-    if (g_ub_base.nsets + 1 > g_hvk.props.limits.maxBoundDescriptorSets) {
+    if (g_ub_base.nsets + 1 > g_hvk.props.limits.maxBoundDescriptorSets && !uber_spare_set()) {
         hle_log("xbased-hle-pipe", "interpreter pipelines: off (the device's sets: %u): new shaders built "
                 "asynchronously", g_hvk.props.limits.maxBoundDescriptorSets);
         return false;
@@ -4033,7 +4058,7 @@ static bool uber_setup(void)
      * vertex stage for every layout a title has (uber.h) */
     const char *pe = nc_devenv("XBASED_HLE_UBPULL");
     g_ub.pull = g_ub.whole && !g_hvk.caps.vids && !(pe && *pe && atoi(pe) == 0) &&
-                g_hvk.props.limits.maxTexelBufferElements >= g_harena.alloc.size / 4;
+                g_hvk.props.limits.maxTexelBufferElements >= g_harena.alloc.size / 16;
     g_ub.unit = g_harena.alloc.size <= 64u << 20 ? 2 : 4;
     /* With all of a draw's state dynamic theirs are a dozen for any title, by
      * their texts and the target's formats, built before its first draw
@@ -4042,9 +4067,10 @@ static bool uber_setup(void)
     const char *dy = nc_devenv("XBASED_HLE_UBDYN");
     g_ub.dyn = g_ub.whole && g_hvk.caps.eds3_ub && (g_hvk.caps.vids || g_ub.pull) &&
                !(dy && *dy && atoi(dy) == 0);
-    if (uber_phone_off()) {
-        hle_log("xbased-hle-pipe", "interpreter pipelines: off (%s): new shaders built asynchronously",
-                hle_quirk(HLE_QUIRK_NO_INTERP) ? "the driver builds one after another" : "they'd be built whole");
+    if (hle_quirk(HLE_QUIRK_NO_INTERP) && uber_debug() < 0) {
+        /* (seconds of its one builder: new shaders are left out until they're built) */
+        hle_log("xbased-hle-pipe", "interpreter pipelines: off (the driver builds one after another): "
+                "new shaders built asynchronously");
         return false;
     }
     g_ub_base.made = uber_make();
@@ -4165,7 +4191,7 @@ static uint32_t uber_layout(VkFormat f, uint32_t bind, uint32_t off)
 static bool uber_vi_ok(const HleCmdDraw *c, const VkVertexInputAttributeDescription2EXT *ad, uint32_t na)
 {
     if (g_ub.pull) {
-        if (!c->nbind || c->nbind > (c->fog_carry_on ? HLE_UBER_PULL_BIND : HLE_UBER_PULL_MANY)) {
+        if (c->nbind > (c->fog_carry_on ? HLE_UBER_PULL_BIND : HLE_UBER_PULL_MANY)) {
             return false;
         }
         const uint32_t u = g_ub.unit;
@@ -4261,8 +4287,8 @@ static VkPipeline uber_pipe(const PipeKey *kf, unsigned full, unsigned who);
  * 1 W-buffering, 2 the D24 cut) and kind of blending bl (uber_blend_kind) */
 static PipeKey uber_form_key(const PipeKey *kf, unsigned form, unsigned d, unsigned bl)
 {
-    static const struct { uint16_t en, src, dst, op; } k_bl[4] = {
-        { 0, 0, 0, 0 }, { 1, 0x302, 0x303, 0x8006 }, { 1, 1, 1, 0x8006 }, { 0, 0, 0, 0 } };
+    static const struct { uint16_t en, src, dst, op; } k_bl[5] = {
+        [1] = { 1, 0x302, 0x303, 0x8006 }, [2] = { 1, 1, 1, 0x8006 } };
     PipeKey v = *kf;
     v.topo_class = 2;
     v.ds.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -4276,7 +4302,8 @@ static PipeKey uber_form_key(const PipeKey *kf, unsigned form, unsigned d, unsig
     v.src = k_bl[bl].src;
     v.dst = k_bl[bl].dst;
     v.op = k_bl[bl].op;
-    if (bl == 3) {
+    v.cfmt = bl == 4 ? 0 : v.cfmt;
+    if (bl >= 3) {
         v.wmask = 0;
         v.pk.alpha_test = form != HLE_UBER_NONE;            /* (else the empty form is its) */
     }
@@ -4298,15 +4325,17 @@ static void uber_ask(const PipeKey *v, bool first)
  * their shader parts are there for every later state by a game's first burst
  * of new keys (a part built at the first need left that burst's to be built in
  * place: Conker's, Two Thrones'). Built whole, they are the warm-up's: their
- * pixel stages compiled for the states that come. */
-static void uber_forms(const PipeKey *kf, bool now)
+ * pixel stages compiled for the states that come. all: false, the full form
+ * alone, which draws for any other but a point sprite's (uber_take) */
+static void uber_forms(const PipeKey *kf, bool now, bool all)
 {
     const bool un = g_ub.dyn && g_hvk.caps.unused_att;
     /* the basic pixel stage first, then a 2D draw's above 1x (a game's first
      * pictures; it stores no depth but by an ALWAYS test: none under W-buffering) */
     static const uint8_t k_form[] = { 0, HLE_UBER_2D, HLE_UBER_FULL, HLE_UBER_2D | HLE_UBER_FULL };
     const bool scaled = hle_host_render_scale() > 1;
-    const struct UbFmt f = { un && !kf->cfmt ? UB_CFMT : kf->cfmt, un && !kf->dfmt ? UB_DFMT : kf->dfmt, scaled };
+    const struct UbFmt f = { un && !kf->cfmt ? UB_CFMT : kf->cfmt, un && !kf->dfmt ? UB_DFMT : kf->dfmt,
+                             scaled && all, all };
     struct UbFmt *had = NULL;
     for (unsigned i = 0; i < g_ub.nfmt; i++) {
         if (g_ub.fmt[i].c == f.c && g_ub.fmt[i].d == f.d) {
@@ -4315,12 +4344,13 @@ static void uber_forms(const PipeKey *kf, bool now)
     }
     now &= g_ub.whole && !g_ub.dyn;     /* (those the app's start queued too, moved ahead) */
     /* (built at 1x, the app's start's, and this game's scale is another: the 2D form alone) */
-    const bool rest = had && !now && scaled && !had->two_d;
-    if (had ? !now && !rest : g_ub.nfmt && (!g_ub.dyn || g_ub.nfmt >= ARRAY_SIZE(g_ub.fmt))) {
+    const bool more = had && all && !had->rest, rest = had && all && !more && !now && scaled && !had->two_d;
+    if (had ? !now && !rest && !more : g_ub.nfmt && (!g_ub.dyn || g_ub.nfmt >= ARRAY_SIZE(g_ub.fmt))) {
         return;                         /* (parts: no format's; with its state: at the draws) */
     }
     if (had) {
-        had->two_d |= scaled;
+        had->two_d |= scaled && all;
+        had->rest |= all;
     } else {
         g_ub.fmt[g_ub.nfmt++] = f;
     }
@@ -4333,13 +4363,14 @@ static void uber_forms(const PipeKey *kf, bool now)
          * pixels' own and a 2D draw's as they come or blended by an alpha (the rest
          * of the 2D the plain form draws). w: W-buffering */
         static const struct { uint8_t form, w, bl, first; } k_whole[] = {
-            { HLE_UBER_NONE, 0, 3, 1 }, { 0, 0, 0, 1 },              { 0, 0, 1, 1 },
-            { HLE_UBER_FULL, 0, 1, 1 }, { HLE_UBER_FULL, 0, 0, 1 },  { HLE_UBER_FULL, 0, 2, 1 },
-            { HLE_UBER_FULL, 1, 0, 1 }, { HLE_UBER_FULL, 1, 1, 1 },  { HLE_UBER_FULL, 1, 2, 1 },
-            { HLE_UBER_FULL, 0, 3, 1 }, { 0, 0, 2, 0 },              { HLE_UBER_2D, 0, 1, 0 },
+            { HLE_UBER_NONE, 0, 3, 1 }, { HLE_UBER_NONE, 0, 4, 1 },  { 0, 0, 0, 1 },
+            { 0, 0, 1, 1 },             { HLE_UBER_FULL, 0, 1, 1 },  { HLE_UBER_FULL, 0, 0, 1 },
+            { HLE_UBER_FULL, 0, 2, 1 }, { HLE_UBER_FULL, 1, 0, 1 },  { HLE_UBER_FULL, 1, 1, 1 },
+            { HLE_UBER_FULL, 1, 2, 1 }, { HLE_UBER_FULL, 0, 4, 1 },  { HLE_UBER_FULL, 0, 3, 1 },
+            { 0, 0, 4, 0 },             { 0, 0, 2, 0 },              { HLE_UBER_2D, 0, 1, 0 },
             { HLE_UBER_2D, 0, 0, 0 },   { 0, 1, 0, 0 },              { 0, 1, 1, 0 },
             { 0, 1, 2, 0 },             { 0, 0, 3, 0 },              { 0, 1, 3, 0 },
-            { HLE_UBER_FULL, 1, 3, 0 } };
+            { HLE_UBER_FULL, 1, 3, 0 }, { 0, 1, 4, 0 },              { HLE_UBER_FULL, 1, 4, 0 } };
         /* Where the driver keeps each stage by itself (g_hle_glsl_allin), the
          * stages first, a thread each, and then their pipelines, 0.1 s each: built
          * whole at once every thread compiled the one vertex stage they share
@@ -4357,8 +4388,8 @@ static void uber_forms(const PipeKey *kf, bool now)
                 if (k_whole[i].first != first || (form == HLE_UBER_2D ? !scaled : rest) ||
                     (alone && bl == 3 && form != HLE_UBER_NONE) ||
                     (cut ? k_whole[i].w || form == HLE_UBER_NONE || form == HLE_UBER_2D || !f.d || g_hvk.caps.d24s8
-                         : (k_whole[i].w || bl == 3) && !f.d)) {
-                    continue;           /* (nothing written: no compile past the others') */
+                         : (k_whole[i].w || bl >= 3) && !f.d)) {
+                    continue;           /* (nothing written on a target: no compile past the others') */
                 }
                 PipeKey v = uber_form_key(kf, form, cut ? 2 : k_whole[i].w, bl);
                 v.wmask |= alone && form != HLE_UBER_NONE ? UB_ALONE_PS : 0;
@@ -4386,18 +4417,23 @@ static void uber_forms(const PipeKey *kf, bool now)
         return;
     }
     const unsigned who = g_ub.whole ? UB_WARM_UP : UB_FIRST;
-    if (!rest) {
+    if (!rest && all) {
         const PipeKey v = uber_form_key(kf, HLE_UBER_NONE, 0, 3);
         uber_pipe(&v, 0, who);
     }
+    /* (the D24 cut: over a D24 buffer held as a float image alone) */
+    const bool nocut = g_hvk.caps.d24s8 || (f.d && f.d != UB_DFMT);
     for (unsigned i = 0; i < ARRAY_SIZE(k_form); i++) {
         const unsigned form = k_form[i];
+        if (all ? more && form == HLE_UBER_FULL : form != HLE_UBER_FULL) {
+            continue;
+        }
         for (unsigned cl = 0; cl < (g_hvk.caps.depth_clamp && !g_ub.dyn ? 2u : 1u); cl++) {
             for (unsigned dn = 0; dn < (f.d ? 3u : 1u); dn++) {
                 /* (0: the rasterizer's depth, 1: W-buffering, 2: the D24 cut, the
                  * most draws' where there is one: first; no depth buffer: 0) */
                 const unsigned d = g_hvk.caps.d24s8 || !f.d ? dn : (dn + 2) % 3;
-                if ((d == 2 && g_hvk.caps.d24s8) || (form & HLE_UBER_2D ? !scaled || d == 1 : rest)) {
+                if ((d == 2 && nocut) || (form & HLE_UBER_2D ? !scaled || d == 1 : rest)) {
                     continue;
                 }
                 PipeKey v = *kf;
@@ -4417,8 +4453,8 @@ static void uber_forms(const PipeKey *kf, bool now)
      * the plain depth: a title's first rain or sparks drew in place while it
      * was built (not whole with its state: a whole pipeline takes Dozen seconds).
      * With every state dynamic, for the other depths too */
-    for (unsigned d = 0; d < (g_ub.dyn && f.d ? 3u : 1u) && (!g_ub.whole || g_ub.dyn) && !rest; d++) {   /* (as above) */
-        if (d == 2 && g_hvk.caps.d24s8) {
+    for (unsigned d = 0; d < (g_ub.dyn && f.d ? 3u : 1u) && (!g_ub.whole || g_ub.dyn) && !rest && all; d++) {
+        if (d == 2 && nocut) {          /* (as above) */
             continue;
         }
         PipeKey v = *kf;
@@ -4434,7 +4470,7 @@ static void uber_forms(const PipeKey *kf, bool now)
     }
     /* wide lines as rectangles (line_quads): another vertex part, a geometry
      * stage in it (the Xbox's, whole: above) */
-    if (g_hvk.caps.line_quads && (!g_ub.whole || g_ub.dyn) && !rest) {
+    if (g_hvk.caps.line_quads && (!g_ub.whole || g_ub.dyn) && !rest && all) {
         PipeKey v = uber_form_key(kf, 0, g_hvk.caps.d24s8 || !f.d ? 0 : 2, 0);
         v.topo_class = 1 | LINE_QUADS;
         v.ds.topo = VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
@@ -4443,8 +4479,13 @@ static void uber_forms(const PipeKey *kf, bool now)
 }
 
 /* The app's start: the forms in most draws' formats, then, where a pipeline
- * is one format's, a 16-bit depth buffer's (shadow maps) and a 16-bit
- * target's */
+ * is one format's, in every other pair the titles' draws have (those recorded
+ * in 285 titles, the commonest first; MOST: most draws'; 0: no such target,
+ * pairs of their own only where a pipeline can't have more than its pass,
+ * caps.unused_att): a draw of a pair not built had nothing to draw it for the
+ * 0.1 to 2.6 s both its shaders took on AMD, and was left out (Fable's in its
+ * 16-bit targets, things gone for a moment). The full forms of every pair
+ * first */
 static void uber_warm_forms(bool now)
 {
     PipeKey k0;
@@ -4454,13 +4495,25 @@ static void uber_warm_forms(bool now)
     k0.wmask = 0xF;
     k0.cfmt = UB_CFMT;
     k0.dfmt = UB_DFMT;
-    uber_forms(&k0, now);
-    if (g_ub.dyn && g_hvk.caps.unused_att) {
-        k0.dfmt = VK_FORMAT_D16_UNORM;
-        uber_forms(&k0, false);
-        k0.cfmt = VK_FORMAT_R5G6B5_UNORM_PACK16;
-        k0.dfmt = UB_DFMT;
-        uber_forms(&k0, false);
+    uber_forms(&k0, now, true);
+    if (!g_ub.dyn) {
+        return;
+    }
+    enum { MOST = 0xFF, R565 = VK_FORMAT_R5G6B5_UNORM_PACK16, A1555 = VK_FORMAT_A1R5G5B5_UNORM_PACK16,
+           R8 = VK_FORMAT_R8_UNORM, RG8 = VK_FORMAT_R8G8_UNORM, D16 = VK_FORMAT_D16_UNORM, D32F = VK_FORMAT_D32_SFLOAT };
+    static const uint8_t k_fmt[][2] = {
+        { MOST, D16 }, { R565, MOST }, { MOST, 0 }, { 0, D16 }, { 0, MOST }, { A1555, MOST }, { R565, D16 }, { R8, MOST },
+        { MOST, D32F }, { A1555, D16 }, { R565, D32F }, { RG8, MOST }, { R565, 0 }, { A1555, 0 }, { R8, 0 }, { 0, D32F },
+        { RG8, 0 } };
+    for (unsigned all = 0; all < 2; all++) {
+        for (unsigned i = 0; i < ARRAY_SIZE(k_fmt); i++) {
+            const uint8_t c = k_fmt[i][0], z = k_fmt[i][1];
+            if ((c && z) || !g_hvk.caps.unused_att) {
+                k0.cfmt = c == MOST ? UB_CFMT : c;
+                k0.dfmt = z == MOST ? UB_DFMT : z;
+                uber_forms(&k0, false, all);
+            }
+        }
     }
 }
 
@@ -4507,19 +4560,20 @@ static bool uber_vi_key(PipeKey *v)
 /* What the Series X's driver compiles the stages again for (as measured, each
  * 0.4 to 1 s alone): blending off (0), on with factors of the source's alpha
  * (1), on without (2: added, multiplied, the least of the two); nothing
- * written in colour, by the mask or for want of a target, the blending all the
- * same then (3) */
+ * written in colour, the blending all the same then, by the mask (3) or for
+ * want of a target (4: a shadow map's, 0.7 s for the plain form and 1.8 for the
+ * full one at the first draw of each start while it went as the mask's) */
 static uint32_t uber_blend_kind(const PipeKey *k)
 {
     const bool alpha = k->src == 0x302 || k->src == 0x303 || k->src == 0x308 || k->dst == 0x302 || k->dst == 0x303;
-    return !k->cfmt || !(k->wmask & 0xF) ? 3 : !k->blend_en ? 0 : alpha ? 1 : 2;
+    return !k->cfmt ? 4 : !(k->wmask & 0xF) ? 3 : !k->blend_en ? 0 : alpha ? 1 : 2;
 }
 
 /* The pixel form that draws k: the empty one (hle_uber_ps_drops), its key's, or
  * with full the one with everything in its place */
 static unsigned uber_form(const PipeKey *k, unsigned full)
 {
-    return !full && uber_blend_kind(k) == 3 && hle_uber_fs_depth(&k->pk) == HLE_UBER_Z && !hle_uber_ps_drops(&k->pk)
+    return !full && uber_blend_kind(k) >= 3 && hle_uber_fs_depth(&k->pk) == HLE_UBER_Z && !hle_uber_ps_drops(&k->pk)
                ? HLE_UBER_NONE : hle_uber_fs_form(&k->pk) | full;
 }
 
@@ -4535,8 +4589,8 @@ static bool uber_key(const PipeKey *kf, unsigned full, PipeKey *v, uint64_t *h, 
     }
     if (g_ub.dyn) {                     /* (what the command buffer sets: ub_dyn_state) */
         v->topo_class &= 0xFF | LINE_QUADS;
-        if (v->topo_class == 1 && g_hvk.caps.any_topology) {
-            v->topo_class = 2;          /* (lines by the triangles') */
+        if (g_hvk.caps.any_topology && (v->topo_class == 1 || (v->topo_class == 0 && !v->pk.point_sprite))) {
+            v->topo_class = 2;          /* (lines and plain points by the triangles') */
         }
         v->vk.zclamp = 0;
         v->blend_en = 0;
@@ -4695,7 +4749,7 @@ static VkPipeline uber_pipe(const PipeKey *kf, unsigned full, unsigned who)
         }
         bool q = false;
         if (r == HLE_PB_COMPILE) {
-            q = bg ? ahead_push_bg(&v, h) : ahead_push(&v, NULL, 0, AH_UBER, h);
+            q = bg ? ahead_push_bg(&v, h) : ahead_push(&v, NULL, 0, AH_UBER, h, AH_SOON);
         }
         u->state = q ? UB_BUILDING : UB_FAILED;
         u->bg = bg && q;
@@ -4703,7 +4757,7 @@ static VkPipeline uber_pipe(const PipeKey *kf, unsigned full, unsigned who)
             ub_stage_building(stk, h, bg);
         }
         if (!bg) {
-            uber_forms(kf, false);
+            uber_forms(kf, false, true);
         }
         return VK_NULL_HANDLE;
     }
@@ -4789,7 +4843,9 @@ static bool uber_pipes(const PipeKey *kf, unsigned full, unsigned who, VkPipelin
  * passes over one go by them too, so that each tests the depths it finds there.
  * A mesh is where its positions lie in the console's memory; from one frame to
  * the next also its program and count (positions the game writes anew,
- * elsewhere, every frame). All of a program's draws went by them before: a new
+ * elsewhere, every frame); each depth buffer has its own (Pandora Tomorrow's
+ * shadow maps went by the pixel for the scene's W-buffer, ten times the time).
+ * All of a program's draws went by them before: a new
  * shader in a title with one program for its scenery had the whole scene drawn
  * by them, five to six times the GPU's work on a Radeon 890M at 3x (Fable 43 ms
  * a frame for 7, Halo 2 69 for 18), and the game stuttered for as long as the
@@ -4807,10 +4863,10 @@ static struct {                         /* the draw's (hle_draw_cmd_draw) */
     uint8_t used;
 } g_ub_draw;
 
-static void uber_mesh_of(const HleCmdDraw *c, bool tests, bool lays)
+static void uber_mesh_of(const HleCmdDraw *c, uint32_t ds_id, bool tests, bool lays)
 {
-    const uint64_t v = (c->vsh ^ ((uint64_t)c->count << 8 | c->prim)) * 0x9E3779B97F4A7C15ull;
-    g_ub_draw.h[0] = tests && c->mesh ? (c->mesh * 0x9E3779B1u & ~(uint32_t)UB_MESH_FLAGS) | 8 : 0;
+    const uint64_t v = (c->vsh ^ ((uint64_t)c->count << 8 | c->prim | (uint64_t)ds_id << 44)) * 0x9E3779B97F4A7C15ull;
+    g_ub_draw.h[0] = tests && c->mesh ? ((c->mesh ^ ds_id * 0x85EBCA6Bu) * 0x9E3779B1u & ~(uint32_t)UB_MESH_FLAGS) | 8 : 0;
     g_ub_draw.h[1] = tests ? ((uint32_t)(v >> 32) & ~(uint32_t)UB_MESH_FLAGS) | 8 : 0;
     g_ub_draw.lays = tests && lays;
 }
@@ -4876,6 +4932,41 @@ static uint32_t uber_mesh(void)
     return theirs ? UB_MESH_SNAP : 0;
 }
 
+/* (render thread, a draw by them above 1x) drawn the cheap way: its pixels shaded
+ * two by two as one (caps.coarse), a 2D piece over a quarter of the screen or more
+ * without its smoothing (uber.c gBig). The console's own resolution still, but
+ * softer than the title's own shader has it, Halo's water most of all. So only while
+ * the GPU is short of time: idle for less than an eighth of the last frame or, with
+ * many of a frame's draws by them, for less than half of it, and then until they are
+ * few again (many at once begin so, for a frame). At 3x a frame drawn whole by them
+ * took a Radeon 890M 3.4 ms two by two, 7.4 pixel by pixel and 2.6 by its own. */
+#define UB_FEW 64
+static bool uber_cheap(void)
+{
+    static struct {
+        uint64_t swap;                  /* the last frame with some, + 1 */
+        uint32_t n;                     /* its draws by them */
+        int64_t t, idle;                /* its first one's time, the GPU's idle time then */
+        enum { OPEN, FINE, COARSE } how;
+    } f;
+    const uint64_t sw = hle_back_swap_count() + 1;
+    if (f.swap != sw) {
+        const bool many = f.swap + 1 == sw && f.n > UB_FEW;
+        const int64_t t = hle_now_ns(), idle = hle_tl_idle_ns(), dt = t - f.t, free = idle - f.idle;
+        if (f.how == COARSE ? many || free < dt / 4 : f.t && free < dt / 8) {
+            f.how = COARSE;
+        } else {
+            f.how = !many ? OPEN : f.how == FINE || free > dt / 2 ? FINE : COARSE;
+        }
+        f.n = 0;
+        f.swap = sw;
+        f.t = t;
+        f.idle = idle;
+    }
+    f.n++;
+    return f.how == COARSE || (f.how == OPEN && f.n > UB_FEW);
+}
+
 /* (render thread) their pipelines and a config slot for kf (uber_slot_new), or
  * -1. A 2D draw that reads a target is a pass over the frame, a blur or what a
  * pair of goggles shows: by their plain forms, read at the image's pixels as
@@ -4926,7 +5017,7 @@ static int uber_standin(const PipeKey *kf, uint64_t hf, const uint32_t *tok, uin
     if (s < 0) {
         return -1;
     }
-    if (!force && !ahead_push(kf, tok, ns, AH_KEEP, hf)) {
+    if (!force && !ahead_push(kf, tok, ns, AH_KEEP, hf, g_rank)) {
         uber_slot_free((uint16_t)(s + 1), hf);
         return -1;
     }
@@ -5179,7 +5270,7 @@ static VkPipeline pipeline_new(const PipeKey *k, uint64_t h, const HleVkSurf *ta
     HlePbResult r = HLE_PB_COMPILE;
     if ((hle_pipe_async() || g_ub.on) && !hle_back_capture_armed()) {
         r = pipeline_build(k, tok, nslots, true, &p);       /* the caches only */
-        if (r == HLE_PB_COMPILE && g_ub_whole && hle_pipe_queue(h, k, k->vsh, tok, nslots)) {
+        if (r == HLE_PB_COMPILE && g_ub_whole && hle_pipe_queue(h, k, k->vsh, tok, nslots, g_rank)) {
             /* the interpreters built whole: the workers build it, they draw it
              * meanwhile where theirs for its state is there, else it waits a
              * little for its own (or whole on a target a skip would lose) */
@@ -5199,7 +5290,7 @@ static VkPipeline pipeline_new(const PipeKey *k, uint64_t h, const HleVkSurf *ta
             return VK_NULL_HANDLE;
         }
         if (r == HLE_PB_COMPILE) {
-            if (hle_pipe_async() && target_redrawn(target) && hle_pipe_queue(h, k, k->vsh, tok, nslots)) {
+            if (hle_pipe_async() && target_redrawn(target) && hle_pipe_queue(h, k, k->vsh, tok, nslots, g_rank)) {
                 pipe_add(h, VK_NULL_HANDLE, PIPE_PENDING);
                 g_dr.async_queued++;
                 if (hle_pipe_wait_on()) {
@@ -5634,7 +5725,8 @@ static int point_quads(char *vsrc, char *fsrc, char *gsrc, size_t cap)
  * of NDC and half the line's width in them (vLin; pc.mvp[1].z,
  * hle_draw_cmd_draw). Its outputs come to the geometry stage one after the
  * other from place 0 on, vLin last (theirs go up to 27 and an Adreno's takes
- * 16, 64 components), and leave it at the places the pixel stage has them:
+ * 16, 64 components: where that is one too few, as for the interpreters', the
+ * small ones share places), and leave it at the places the pixel stage has them:
  * those at t along the line, the flat ones its last vertex's
  * (vkdev.c's provoking vertex). gl_in is as GLSL has it, the vertex stage's:
  * declared again with gl_Position alone, Qualcomm's own driver took the line's
@@ -5645,7 +5737,9 @@ static int point_quads(char *vsrc, char *fsrc, char *gsrc, size_t cap)
  * wide); -1: a text had no room, or has no main. */
 static int line_quads(char *vsrc, char *gsrc, size_t cap)
 {
+    enum { VLIN = 28 };
     uint32_t used = 0;                  /* the places it has outputs at */
+    uint8_t size[VLIN + 1] = { [VLIN] = 3 };    /* ... their components, vLin's last */
     for (const char *l = vsrc; l && *l; l = strchr(l, '\n'), l = l ? l + 1 : NULL) {
         OutDecl d;
         bool bad = false;
@@ -5654,19 +5748,40 @@ static int line_quads(char *vsrc, char *gsrc, size_t cap)
                 return -1;
             }
             used |= 1u << d.loc;
+            size[d.loc] = !strcmp(d.type, "float") ? 1 : !strcmp(d.type, "vec2") ? 2 : !strcmp(d.type, "vec3") ? 3 : 4;
         } else if (bad) {
             return -1;
         }
     }
-    const unsigned places = (unsigned)__builtin_popcount(used);
-    if (4 * (places + 1) > g_hvk.props.limits.maxGeometryInputComponents) {
+    const unsigned most = g_hvk.props.limits.maxGeometryInputComponents / 4;
+    const bool share = (unsigned)__builtin_popcount(used) + 1 > most;
+    unsigned places = 0;
+    uint8_t full[VLIN + 1] = { 0 }, in[VLIN + 1];
+    char at[VLIN + 1][24];              /* each one's place there, as the texts have it */
+    for (unsigned l = 0; l <= VLIN; l++) {
+        if (!size[l]) {
+            continue;
+        }
+        unsigned p = share ? 0 : places;
+        while (p < places && full[p] + size[l] > 4) {
+            p++;
+        }
+        const int nl = snprintf(at[l], sizeof(at[l]), "%u", p);
+        if (full[p]) {
+            snprintf(at[l] + nl, sizeof(at[l]) - (size_t)nl, ", component = %u", full[p]);
+        }
+        in[l] = (uint8_t)p;
+        full[p] = (uint8_t)(full[p] + size[l]);
+        places = MAX(places, p + 1);
+    }
+    if (places > most) {
         return 0;
     }
     size_t n = (size_t)snprintf(gsrc, cap,
         "#version 450\n"
         "layout(lines) in;\n"
         "layout(triangle_strip, max_vertices = 4) out;\n"
-        "layout(location = %u) in vec3 gLin[];\n", places);
+        "layout(location = %s) in vec3 gLin[];\n", at[VLIN]);
     char copy[4096];
     size_t cn = 0;
     copy[0] = 0;
@@ -5676,18 +5791,25 @@ static int line_quads(char *vsrc, char *gsrc, size_t cap)
         if (!out_decl(l, &d, &bad)) {
             continue;
         }
-        const unsigned at = (unsigned)__builtin_popcount(used & ((1u << d.loc) - 1u));
+        const unsigned k = share ? d.loc : in[d.loc];
         n += (size_t)snprintf(gsrc + MIN(n, cap), n < cap ? cap - n : 0,
-                              "layout(location = %u) in %s gIn%u[];\n"
-                              "layout(location = %u) %sout %s %s;\n", at, d.type, at, d.loc, d.quals, d.type, d.name);
+                              "layout(location = %s) in %s gIn%u[];\n"
+                              "layout(location = %u) %sout %s %s;\n", at[d.loc], d.type, k, d.loc, d.quals, d.type, d.name);
         cn += (size_t)snprintf(copy + MIN(cn, sizeof(copy)), cn < sizeof(copy) ? sizeof(copy) - cn : 0,
                                strstr(d.quals, "flat") ? "    %s = gIn%u[1];\n" :
                                "    %s = t == 0.0 ? gIn%u[0] : t == 1.0 ? gIn%u[1] : mix(gIn%u[0], gIn%u[1], t);\n",
-                               d.name, at, at, at, at);
-        /* (never more than the place it had: as long a number) */
-        char num[8];
-        const int nl = snprintf(num, sizeof(num), d.loc > 9 ? "%2u" : "%u", at);
-        memcpy(l + strlen("layout(location = "), num, (size_t)nl);
+                               d.name, k, k, k, k);
+        /* its place in the vertex stage's text (how it is interpolated is the pixel
+         * stage's matter, and those that share a place may not differ in it) */
+        char *q = share && *d.quals ? strstr(l, d.quals) : NULL;
+        const size_t from = (size_t)(l - vsrc) + strlen("layout(location = "), had = d.loc > 9 ? 2 : 1;
+        if (q) {
+            memset(q, ' ', strlen(d.quals));
+        }
+        memmove(vsrc + from, vsrc + from + had, strlen(vsrc + from + had) + 1);
+        if (!insert_at(vsrc, cap, from, at[d.loc])) {
+            return -1;
+        }
     }
     if (n >= cap || cn >= sizeof(copy)) {
         return -1;
@@ -5723,12 +5845,12 @@ static int line_quads(char *vsrc, char *gsrc, size_t cap)
     const char *w = strstr(vsrc, "uvec4 mvp[4];") ? "uintBitsToFloat(pc.mvp[1].z)" : "pc.mvp[1].z";
     const size_t vn = strlen(vsrc);
     if ((size_t)snprintf(vsrc + vn, cap - vn,
-                         "layout(location = %u) out vec3 vLin;\n"
+                         "layout(location = %s) out vec3 vLin;\n"
                          "void main() {\n"
                          "  xbln();\n"
                          "  vLin = vec3(vec2((pc.flags & %uu) != 0u ? 2.0 : 1.0, (pc.flags & %uu) != 0u ? 2.0 : 1.0) *\n"
                          "              float(max((pc.flags >> 16) & 255u, 1u)) / abs(pc.vp), %s);\n"
-                         "}\n", places, HLE_AA_X2_FLAG, HLE_AA_Y2_FLAG, w) >= cap - vn) {
+                         "}\n", at[VLIN], HLE_AA_X2_FLAG, HLE_AA_Y2_FLAG, w) >= cap - vn) {
         return -1;
     }
     return 1;
@@ -8644,8 +8766,6 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id, 
     const bool own_read = rt && ((g_loop_rt && g_loop_rt == rt_id) || (g_snap_cur >= 0 && g_snap_rt == rt_id));
     const bool two_d = flat && ((console_tex && (!ds || s->rs[RS_ZENABLE] == 0 || s->rs[RS_ZFUNC] == 0x207 ||
                                                  c->flat2d == 1)) || own_read);
-    g_ub_draw.flat = two_d && !own_read ? c : NULL;
-    g_ub_draw.used = used;
     if (s->psh && two_d) {
         k.pk.two_d = 1;
         for (unsigned st = 0; st < HLE_TSS_STAGES; st++) {
@@ -8892,6 +9012,9 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id, 
             }
         }
     }
+    const bool lays = zwv && s->rs[RS_ZFUNC] != 0x202;
+    const uint32_t rank = build_rank(c, zt && lays);
+    g_rank = rank;
     if (g_dry) {
         dry_note(&k);                   /* (the look-ahead: the key alone) */
         if (two) {
@@ -8906,11 +9029,14 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id, 
         uber_vi_why(c, ad, na, lop);
     }
 #endif
-    uber_mesh_of(c, zt, zwv && s->rs[RS_ZFUNC] != 0x202);
+    uber_mesh_of(c, ds_id, zt, lays);
+    g_ub_draw.flat = two_d && !own_read ? c : NULL;
+    g_ub_draw.used = used;
     VkPipeline p = pipeline(&k, rt ? rt : ds, &pending);
     int us = g_ub_slot, us2 = -1;       /* (the interpreters': their config's slot) */
     VkPipeline p2 = VK_NULL_HANDLE;
     if (p && two) {
+        g_rank = rank;                  /* (a look-ahead's draws went by it) */
         p2 = pipeline(&k2, rt ? rt : ds, &pending);
         us2 = g_ub_slot;
         if (p2 && (us >= 0) != (us2 >= 0)) {
@@ -8932,12 +9058,15 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id, 
         }
     }
     if (p && us >= 0 && g_ub_snap) {
-        pc.psc[18] = HLE_UBER_ZSNAP;
-        pc.psc[19] = 0;
-        bias = rbias && !zconst;
+        zofs = rbias ? zofs : 0.0f;
         if (zconst) {
-            zcv = hle_d24_cut(zcv, rbias ? (double)zofs : 0.0);
+            zcv = hle_d24_cut(zcv, zofs);
+            zofs = 0.0f;
         }
+        pc.psc[18] = HLE_UBER_ZSNAP;
+        memcpy(&pc.psc[19], &zofs, 4);
+        zofs = 0.0f;
+        bias = rbias && !zconst && zslope != 0.0f;
     }
 #ifdef XBASED_DEVCTL
     if (g_dc.on) {
@@ -9013,14 +9142,12 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id, 
             g_dr.emits[EM_SET1]++;
         }
         g_dr.ub_draws++;
+        const bool cheap = (rt ? rt->scale : ds->scale) > 1 && uber_cheap();
+        pc.tfactor = cheap;
         if (g_hvk.caps.coarse) {
-            /* above 1x, two by two pixels shaded as one: the console's own
-             * resolution still, for the little while theirs stand in. At 3x three
-             * quarters of what they cost a Radeon 890M were pixels. The edges stay
-             * every pixel's. Not a 2D draw's (text, a pass over the frame), nor
-             * where the shader gives the depth (each pixel's then) */
-            uint32_t n = (rt ? rt->scale : ds->scale) > 1 && g_ub.sdraws[us] == UB_DRAW_3D &&
-                         (g_ub_snap || !hle_uber_fs_depth(&k.pk)) ? 2 : 1;
+            /* (the edges stay every pixel's. Not a 2D draw's: text, a pass over the
+             * frame; nor where the shader gives the depth, each pixel's then) */
+            uint32_t n = cheap && g_ub.sdraws[us] == UB_DRAW_3D && (g_ub_snap || !hle_uber_fs_depth(&k.pk)) ? 2 : 1;
             if (REC_CHANGED(coarse, n) || pipe_new) {
                 const VkFragmentShadingRateCombinerOpKHR keep[2] = { VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR,
                                                                      VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR };
@@ -9114,6 +9241,13 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id, 
     }
     if (us >= 0 && g_ub.pull) {
         uber_places(c, &pc);
+    } else if (us >= 0) {
+        uint32_t by = 0;
+        for (uint32_t i = 0; i < na; i++) {
+            const uint32_t ty = uber_layout(ad[i].format, 0, 0) & 7;
+            by |= ty == HLE_UBER_AT_BGRA8 || ty == HLE_UBER_AT_UNORM8 ? 1u << ad[i].location : 0;
+        }
+        pc.mvp[HLE_UBER_BYTES_AT] = (float)by;
     }
     if (!g_rec.valid || memcmp(&g_rec.vp, &v, sizeof(v))) {
         g_rec.vp = v;

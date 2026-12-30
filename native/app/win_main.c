@@ -63,6 +63,7 @@
 #include "native/app/leakcheck.h"
 #include "native/app/win_mods.h"
 #include "native/app/presets.h"
+#include "native/app/screen.h"
 #include "native/app/shader_opts.h"
 #include "native/dev/dev.h"
 #include "native/core/cheats.h"
@@ -72,6 +73,7 @@
 #include "native/core/mods.h"
 #include "native/core/vm.h"   /* nc_vm_reserve_early */
 #include "native/core/options.h"
+#include "native/dev/sounddev.h"
 #include "native/dev/usb.h"
 #include "native/arcade/card.h"
 #include "native/arcade/jvs.h"
@@ -1446,16 +1448,26 @@ static void update_pads(bool focused)
 #endif
     bool sbc_seen = false, mouse_gun = false;
     int forced_wk = -1;     /* the wheel a Chihiro game's motor drives */
+    const bool usb_kb = nc_kbd_on();    /* the title has the keyboard as one (#939) */
+    if (usb_kb) {
+        nc_kbd_set(focused ? keys : NULL);
+    }
     for (unsigned i = 0; i < 4; i++) {
         NcPadState s;
         memset(&s, 0, sizeof(s));
         SDL_Gamepad *pad = pads ? player_pad((int)i) : NULL;
-        /* the keyboard: player 1 on auto, any player set to it */
-        const bool kb = focused && (g_map.device[i] == -1 || (i == 0 && g_map.device[i] == 0));
-        ImPad m;
-        im_mouse_buttons(g_mbuttons, g_mgrab);
         /* a wheel, or the port showing one: the wheel's inputs (#556) */
         const int wk = pads ? player_wheel((int)i) : -1;
+        /* the keyboard: player 1 on auto, any player set to it; while the
+         * title has it as a USB one, player 1 on auto with another controller
+         * leaves it to the writing */
+        bool other = pad || wk >= 0;
+#ifdef __ANDROID__
+        other |= (int)i == touch_p;
+#endif
+        const bool kb = focused && (g_map.device[i] == -1 || (i == 0 && g_map.device[i] == 0 && !(usb_kb && other)));
+        ImPad m;
+        im_mouse_buttons(g_mbuttons, g_mgrab);
         const int kind = im_kind_of(g_map.kind[i], g_map.kind_global[i], (int)i, wk >= 0, g_title_id);
         if (kind == IM_KIND_SBC) {
             /* the Steel Battalion controller (#373) */
@@ -1721,7 +1733,6 @@ static bool g_uncap;    /* the run's frame rate setting (fast forward goes back 
 static bool g_online;
 static int g_crop[4];   /* cropl=, cropr=, cropt=, cropb= of the run's options (croph=, cropv= two at once) */
 static int g_maxfps = -1;   /* maxfps=: an uncapped game's limit (-1 the display's refresh, 0 none) */
-static bool g_fs60;         /* fsrate=60: full screen in the panel's highest mode a multiple of 60 Hz */
 
 #ifdef __linux__
 /* Linux: the window's display mode, the vblank's check on the period the
@@ -1751,67 +1762,6 @@ static void display_nominal(SDL_Window *w)
 }
 #endif
 
-/* The display's refresh rate (Hz, rounded; 60 if unknown) */
-static int display_hz(SDL_Window *w)
-{
-    const SDL_DisplayMode *m = SDL_GetDesktopDisplayMode(w ? SDL_GetDisplayForWindow(w) : SDL_GetPrimaryDisplay());
-    const int hz = m && m->refresh_rate > 0 ? (int)(m->refresh_rate + 0.5f) : 60;
-    return hz < 60 ? 60 : hz;
-}
-
-/* Full screen, fsrate=60: the display's highest mode at its desktop size
- * whose refresh is a whole number of 60 Hz (59.94 too), no faster than the
- * desktop's: 120 Hz on a 144 or 165 Hz panel, 240 on a 280. The emulated
- * vblank then keeps to the panel's (nv2a.c), and every frame shows for as
- * long as on the console; at 144 Hz a 30 fps game's frames showed 28 and 35
- * ms in turn. Already a multiple, or none: the desktop's, borderless. */
-static void fs_mode(SDL_Window *w)
-{
-    if (!g_fs60) {
-        SDL_SetWindowFullscreenMode(w, NULL);
-        return;
-    }
-    const SDL_DisplayID d = SDL_GetDisplayForWindow(w);
-    const SDL_DisplayMode *dm = SDL_GetDesktopDisplayMode(d);
-    if (!dm || dm->refresh_rate <= 0) {
-        SDL_SetWindowFullscreenMode(w, NULL);
-        return;
-    }
-    /* the desktop's own rate: a run started again (a state loaded) comes
-     * up while the last one's mode is still on the panel, and took that
-     * for the desktop's (the game then stayed at the desktop's 280 Hz) */
-    const char *was = getenv("XBASED_DESKTOP_HZ");
-    const float r0 = was && atof(was) > 0 ? (float)atof(was) : dm->refresh_rate;
-    if (!was) {
-        char hz[24];
-        snprintf(hz, sizeof(hz), "%.3f", r0);
-        setenv("XBASED_DESKTOP_HZ", hz, 1);  /* for the runs this one starts */
-    }
-    const int k0 = (int)(r0 / 60.0f + 0.5f);
-    if (k0 >= 1 && k0 <= 4 && fabsf(r0 - 60.0f * (float)k0) <= 0.01f * 60.0f * (float)k0) {
-        SDL_SetWindowFullscreenMode(w, NULL);  /* the desktop's is one */
-        return;
-    }
-    int n = 0;
-    SDL_DisplayMode **ms = SDL_GetFullscreenDisplayModes(d, &n);
-    const SDL_DisplayMode *best = NULL;
-    for (int i = 0; ms && i < n; i++) {
-        const SDL_DisplayMode *m = ms[i];
-        const int k = (int)(m->refresh_rate / 60.0f + 0.5f);
-        if (m->w == dm->w && m->h == dm->h && k >= 1 && k <= 4 && m->refresh_rate <= r0 + 0.5f &&
-            fabsf(m->refresh_rate - 60.0f * (float)k) <= 0.01f * 60.0f * (float)k &&
-            (!best || m->refresh_rate > best->refresh_rate)) {
-            best = m;
-        }
-    }
-    SDL_SetWindowFullscreenMode(w, best);
-    nc_log("xbased-app", "full screen: %s", best ? "the panel's highest mode a multiple of 60 Hz" : "the desktop's");
-    if (best) {
-        nc_log("xbased-app", "full screen mode %dx%d at %.2f Hz (the desktop's %.2f)", best->w, best->h,
-               best->refresh_rate, r0);
-    }
-    SDL_free(ms);
-}
 static int g_fps_cap;   /* ... its limit, uncapped (0: none) */
 static float g_volume = 1.0f;
 #ifdef XBASED_UWP
@@ -2520,7 +2470,7 @@ static void live_apply(const Config *global, const Config *game)
         g_maxfps = maxfps;
         if (g_uncap && g_cap_own <= 0) {
             /* an unlocked game's limit (main's), never under 60 */
-            g_fps_cap = maxfps == 0 ? 0 : maxfps < 0 ? display_hz(g_nw.sdl_window) : maxfps < 60 ? 60 : maxfps;
+            g_fps_cap = maxfps == 0 ? 0 : maxfps < 0 ? screen_hz(g_nw.sdl_window) : maxfps < 60 ? 60 : maxfps;
             ff_apply();
             nc_log("xbased-app", "frame rate uncapped, at most %d fps (the in-game menu)", g_fps_cap);
         }
@@ -2530,9 +2480,7 @@ static void live_apply(const Config *global, const Config *game)
         g_live.fs = fs;
         g_live.fs60 = fs60;
         if (g_nw.sdl_window) {
-            g_fs60 = fs60;
-            fs_mode(g_nw.sdl_window);
-            SDL_SetWindowFullscreen(g_nw.sdl_window, fs);
+            screen_full(g_nw.sdl_window, fs, fs60);
         }
         nc_log("xbased-app", "%s (the in-game menu)", fs ? fs60 ? "full screen, a multiple of 60 Hz" : "full screen"
                                                        : "windowed");
@@ -2739,6 +2687,7 @@ static void ingame_menu(SDL_Window *win, bool *paused, bool minimized)
         for (unsigned i = 0; i < 4; i++) {
             nc_pad_set(i, &none);
         }
+        nc_kbd_set(NULL);
         nc_log("xbased-app", "in-game menu over a network game: the game goes on, its controllers let go");
     } else {
         pause_core(true);
@@ -2748,6 +2697,7 @@ static void ingame_menu(SDL_Window *win, bool *paused, bool minimized)
     gun_pointer(false);
     g_gun.buttons = 0;
 #ifdef __ANDROID__
+    touch_edit(false);
     touch_release_all();    /* (the fingers on it lift in the menu) */
 #endif
     memset(g_gun.shot, 0, sizeof(g_gun.shot));
@@ -3075,6 +3025,17 @@ static void ff_apply(void)
     hle_present_set_ff(on);
 }
 
+/* the window on a screen of another refresh rate: an unlocked game's limit
+ * where that's the one (maxfps=refresh) */
+static void cap_to_screen(SDL_Window *win)
+{
+    if (g_uncap && g_cap_own <= 0 && g_maxfps < 0 && g_fps_cap != screen_hz(win)) {
+        g_fps_cap = screen_hz(win);
+        ff_apply();
+        nc_log("xbased-app", "frame rate uncapped, at most %d fps (the screen's)", g_fps_cap);
+    }
+}
+
 /* Each pass of the window's loop: off once a network game begins */
 static void ff_tick(void)
 {
@@ -3136,8 +3097,7 @@ static void hotkey_do(SDL_Window *win, int h, bool down, int slot, bool *paused,
         cabinet_key(h == IM_HK_SERVICE, true);
         break;
     case IM_HK_FULL:
-        fs_mode(win);
-        SDL_SetWindowFullscreen(win, !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN));
+        screen_toggle(win);
         break;
     case IM_HK_PAUSE:
         if (!*paused && nc_net_in_play()) {
@@ -3195,6 +3155,7 @@ static const char k_usage[] =
     "  fullscreen=0|1       start in a window or full screen\n"
     "  scale=N              internal resolution (1 to 8)\n"
     "  aspect=auto|4:3|16:9|stretch\n"
+    "  audio=stereo|mono|surround|5.1\n"
     "  upscale=bilinear|fsr|nearest|integer, fxaa=0|1, crt=N\n"
     "  downsample=0|1|2|4   the picture averaged to the console's resolution (times N) first\n"
     "  shaders=hybrid|async|sync\n"
@@ -3394,7 +3355,7 @@ static void run_reset(void)
     SDL_SetAtomicInt(&g_saved_slot, 0);
     SDL_SetAtomicInt(&g_reload, 0);
     g_reload_path[0] = g_reload_tmp[0] = 0;
-    g_uncap = g_online = g_fs60 = false;
+    g_uncap = g_online = false;
     memset(g_crop, 0, sizeof(g_crop));
     g_maxfps = -1;
     g_fps_cap = g_cap_own = 0;
@@ -3550,14 +3511,13 @@ static int run_abort(void)
     return run_over();
 }
 
-/* The window full screen or not as the options say (fullscreen=) */
+/* The window full screen or not, and in which mode, as the options say
+ * (fullscreen=, fsrate=) */
 static void window_fullscreen(SDL_Window *win)
 {
 #ifndef XBASED_UWP
-    if (!(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != !want_fullscreen()) {
-        fs_mode(win);       /* the full screen's mode before it's full screen */
-        SDL_SetWindowFullscreen(win, want_fullscreen());
-    }
+    const char *rate = opt_value("fsrate");
+    screen_full(win, want_fullscreen(), rate && !strcmp(rate, "60"));
 #else
     (void)win;
 #endif
@@ -3819,8 +3779,6 @@ static int game_run(SDL_Window *win, bool xbox_dash, const char *disc, bool agai
             nc_present_set_overscan(atoi(a + 9));
         } else if (!strncmp(a, "maxfps=", 7)) {
             g_maxfps = !strcmp(a + 7, "refresh") ? -1 : atoi(a + 7);
-        } else if (!strncmp(a, "fsrate=", 7)) {
-            g_fs60 = !strcmp(a + 7, "60");
         } else if (!strncmp(a, "crop", 4) && a[4] && a[5] == '=' && strchr("hvlrtb", a[4])) {
             static const char sides[] = "lrtb";
             const int v = atoi(a + 6);
@@ -3881,7 +3839,7 @@ static int game_run(SDL_Window *win, bool xbox_dash, const char *disc, bool agai
     if (opt.uncap && opt.fps_cap <= 0 && g_maxfps != 0) {
         /* uncapped with no limit of the game's own: the global one, never
          * under 60 (games without a frame cap of their own ran at hundreds) */
-        opt.fps_cap = g_maxfps < 0 ? display_hz(NULL) : g_maxfps < 60 ? 60 : g_maxfps;
+        opt.fps_cap = g_maxfps < 0 ? screen_hz(win) : g_maxfps < 60 ? 60 : g_maxfps;
     }
     nc_options_apply(&opt);
     g_uncap = opt.uncap;
@@ -3976,8 +3934,13 @@ static int game_run(SDL_Window *win, bool xbox_dash, const char *disc, bool agai
 #ifdef __ANDROID__
                 if (ev.key.key == SDLK_AC_BACK) {
                     /* Android's back, the gesture's or a handheld's key (#813):
-                     * the menu (and no keyboard for it) */
-                    ingame_menu(win, &paused, minimized);
+                     * the menu (and no keyboard for it); out of the touch
+                     * controller's editor */
+                    if (touch_editing()) {
+                        touch_edit(false);
+                    } else {
+                        ingame_menu(win, &paused, minimized);
+                    }
                     break;
                 }
 #endif
@@ -4135,8 +4098,13 @@ static int game_run(SDL_Window *win, bool xbox_dash, const char *disc, bool agai
             case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
                 win_size();
                 break;
-#if defined(_WIN32) && !defined(XBASED_UWP)
             case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+                cap_to_screen(win);
+#if defined(_WIN32) && !defined(XBASED_UWP)
+                nc_vsync_look();
+#endif
+                break;
+#if defined(_WIN32) && !defined(XBASED_UWP)
             case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
             case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
             case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
@@ -4250,6 +4218,7 @@ static int game_run(SDL_Window *win, bool xbox_dash, const char *disc, bool agai
             }
         }
         update_pads(focused);
+        screen_follow(win);
 #if NC_DEV_BUILD
         state_request_poll();
 #endif
@@ -4396,7 +4365,7 @@ static int game_session(SDL_Window *win, bool xbox_dash, const char *disc)
  * the dashboard's is 1280x720, and a game started from it stays in it */
 static void game_window_size(int *w, int *h)
 {
-    const SDL_DisplayID d = SDL_GetPrimaryDisplay();
+    const SDL_DisplayID d = screen_now();
     float k = 1.0f;
 #ifdef _WIN32
     k = d ? SDL_GetDisplayContentScale(d) : 1.0f;
@@ -4454,6 +4423,18 @@ static void pad_mappings(void)
     }
 }
 
+/* The devices and the screen the settings chose, before anything is on them
+ * (the dashboard's settings tell of others: dash.c) */
+static void devices_chosen(void)
+{
+    nc_sound_choose(NC_SOUND_OUT, opt_value("audio.device"));
+    nc_sound_choose(NC_SOUND_MIC, opt_value("voice.mic"));
+    nc_sound_choose(NC_SOUND_VOICE, opt_value("voice.device"));
+    const char *v = opt_value("voice.volume");
+    nc_comm_set_volume(v ? atoi(v) : 100);
+    screen_choose(opt_value("monitor"));
+}
+
 /* The one window, the dashboard's and every game's, and its presenter:
  * the game's pictures and, over them, the interface (the dashboard, the
  * in-game menu, the transitions, the notices) as its overlay. */
@@ -4493,17 +4474,12 @@ static SDL_Window *window_up(bool game)
         fatal_box("xbased", SDL_GetError());
         return NULL;
     }
-#if defined(_WIN32) && !defined(XBASED_UWP)
-    if (game) {
-        SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-    }
+#ifdef _WIN32
+    screen_start(win, game);
+#else
+    screen_start(win, false);
 #endif
-#ifndef XBASED_UWP
-    fs_mode(win);       /* the full screen's mode before it's full screen */
-    if (want_fullscreen()) {
-        SDL_SetWindowFullscreen(win, true);
-    }
-#endif
+    window_fullscreen(win);
     SDL_ShowWindow(win);
 #if defined(_WIN32) && !defined(XBASED_UWP)
     /* the gamepads looked for behind the window, while the GPU's device is
@@ -4810,6 +4786,7 @@ int main(int argc, char *argv[])
      * window's loop says which), not SDL's quit */
     SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
     nc_win_thread_name("window");
+    devices_chosen();
     /* (a game first: its own window's size; the dashboard first: the dashboard's) */
     SDL_Window *win = window_up(xbox_dash || (disc && strcmp(disc, "none")));
     if (!win) {

@@ -277,6 +277,34 @@ static void enumerate_on_hub_port(uint8_t hub, uint16_t port, uint8_t new_addr, 
     CHECK(control(new_addr, 0x00, 9, 1, 0, NULL, 0) == 0);
 }
 
+/* A title in memory with its XPP section, XGetDevices in it over the end of a
+ * page whose next one is elsewhere in RAM */
+#define XPP_VA 0x20000u
+static void put_va(uint32_t va, const void *p, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++) {
+        g_ram[nc_vm_phys(&g_vm, va + i)] = ((const uint8_t *)p)[i];
+    }
+}
+
+static void title_xpp(void)
+{
+    static const uint8_t code[] = { 0x56, 0xFF, 0x15, 1, 2, 3, 4, 0x8B, 0x54, 0x24, 0x08, 0x8B, 0x32, 0x83, 0x62, 0x04,
+                                    0x00, 0x8A, 0xC8, 0x89, 0x72, 0x08, 0xFF, 0x15 };
+    g_vm.pte = calloc(0x40, sizeof(uint32_t));
+    g_vm.pte[0x10] = 0x40000 | NC_PTE_VALID;
+    g_vm.pte[0x20] = 0x50000 | NC_PTE_VALID;
+    g_vm.pte[0x21] = 0x48000 | NC_PTE_VALID;
+    const uint32_t count[2] = { 2, 0x10180 };
+    const uint32_t s[2][14] = { { 0, 0x11000, 0x100, 0, 0, 0x10300 }, { 0, XPP_VA, 0x1800, 0, 0, 0x10310 } };
+    put_va(0x10000, "XBEH", 4);
+    put_va(0x1011C, count, sizeof(count));
+    put_va(0x10180, s, sizeof(s));
+    put_va(0x10300, ".text", 6);
+    put_va(0x10310, "XPP", 4);
+    put_va(XPP_VA + 0xFFC, code, sizeof(code));
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -303,13 +331,17 @@ int main(void)
     set_reg(0x08, CS_HCR);
     set_reg(0x18, HCCA);
     set_reg(0x10, INT_MIE | INT_WDH | INT_RHSC);
+    title_xpp();
     set_reg(0x04, HCFS_OPERATIONAL | CTL_PLE | CTL_CLE | CTL_BLE);
     CHECK((reg(0x48) & 0xff) == ROOT_PORTS);
     /* The devices' power-up wait (ohci.c BOOT_HOLD_NS, #725): started with
-     * the first start after the reset, then let go, so they answer the
-     * transfers below at once. */
+     * the first start after the reset, over with the title's first look for
+     * them (its XGetDevices found, #968), so they answer the transfers below
+     * at once. */
     CHECK(g_hold_until && !g_hold_armed);
-    g_hold_until = 0;
+    CHECK(nc_usb_asks_at == XPP_VA + 0xFFC);
+    nc_dev_ohci_asked();
+    CHECK(!g_hold_until && !nc_usb_asks_at);
 
     /* Root port 1: the front panel hub is connected; reset enables it. */
     CHECK((reg(0x54) & (PORT_CCS | PORT_CSC)) == (PORT_CCS | PORT_CSC));

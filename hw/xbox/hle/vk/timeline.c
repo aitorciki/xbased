@@ -26,6 +26,7 @@ static struct {
     HleThread thread;
     HleEvent ev;
     void (*on_complete)(uint64_t);
+    int64_t idle_from, idle_ns;         /* everything submitted done since then (0: not), and before */
 } g_tl;
 
 /* Landings in guest memory, each made once the GPU reaches its value and
@@ -357,6 +358,14 @@ static void *watch_thread(void *opaque)
         T.vkGetSemaphoreCounterValue(g_hvk.dev, g_tl.sem, &v);
         done = v;
         publish(v);
+        /* (looked at again: a submit in between found no mark to end) */
+        if (v >= hle_atomic_read(&g_tl.submitted)) {
+            const int64_t now = hle_now_ns();
+            __atomic_store_n(&g_tl.idle_from, now, __ATOMIC_SEQ_CST);
+            if (v < __atomic_load_n(&g_tl.submitted, __ATOMIC_SEQ_CST)) {
+                __atomic_store_n(&g_tl.idle_from, 0, __ATOMIC_SEQ_CST);
+            }
+        }
         if (g_tl.on_complete) {
             g_tl.on_complete(v);
         }
@@ -419,8 +428,18 @@ VkSemaphore hle_tl_sem(void)
 
 void hle_tl_signaled(uint64_t value)
 {
-    hle_atomic_set(&g_tl.submitted, value);
+    __atomic_store_n(&g_tl.submitted, value, __ATOMIC_SEQ_CST);
+    const int64_t from = __atomic_exchange_n(&g_tl.idle_from, 0, __ATOMIC_SEQ_CST);
+    if (from) {
+        __atomic_fetch_add(&g_tl.idle_ns, hle_now_ns() - from, __ATOMIC_RELAXED);
+    }
     hle_event_set(&g_tl.ev);
+}
+
+int64_t hle_tl_idle_ns(void)
+{
+    const int64_t from = hle_atomic_read(&g_tl.idle_from), ns = hle_atomic_read(&g_tl.idle_ns);
+    return from ? ns + (hle_now_ns() - from) : ns;
 }
 
 uint64_t hle_tl_completed(void)

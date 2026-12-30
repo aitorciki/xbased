@@ -196,6 +196,12 @@ enum {
      * has its targets written out and read back. What is recorded goes to the
      * GPU before the frame's end only if it would stand still (pb/pbdraw.c). */
     HLE_QUIRK_FEW_SUBMITS = 1u << 29,
+    /* A vector whose components are chosen under conditions in a loop loses some:
+     * the interpreters' texture stages, one after another in a loop, read at
+     * (x, 0) for (x, y). Their full form, where the coordinates come from other
+     * stages, has the loop written out (shader/uber.c). Read as the device is
+     * made. */
+    HLE_QUIRK_STAGE_LOOP = 1u << 30,
 };
 
 extern uint32_t g_hle_quirks;
