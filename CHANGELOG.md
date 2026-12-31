@@ -1,5 +1,23 @@
 # xbased changelog
 
+## 1.4.13 (2026-12)
+
+### Changes
+- A game's own settings have the output screen, the output device and the
+  Communicator's microphone, output and volume, which were only in the global
+  ones.
+- More options have a help text under the list. The sticks, the triggers, a
+  game's menu, its covers, its saved games and the search had none.
+- Screen crop has an even crop, which cuts the four sides at once and keeps the
+  picture's shape, and an option that turns every crop off.
+- The saved games can be seen as tiles, with each game's icon, name and blocks.
+  Back on the controller or V on the keyboard changes the view.
+- Each stick's options can go back to their defaults at once.
+
+### Fixes
+- In a game's covers, the help text of "Open its folder" was drawn over the
+  cover.
+
 ## 1.4.12 (2026-12)
 
 ### Changes

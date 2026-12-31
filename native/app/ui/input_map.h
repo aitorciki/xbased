@@ -297,6 +297,8 @@ void im_resolve(ImMap *m, const Config *global, const Config *game);
 enum { IM_SK_DEADZONE, IM_SK_ANTIDZ, IM_SK_RANGE, IM_SK_SHAPE, IM_SK_CURVE, IM_SK_CP1, IM_SK_CP2, IM_SK_CP3,
        IM_SK_CP4, IM_SK_COUNT };
 const char *im_stick_key(int stick, int what);
+/* A stick's settings taken out of c: the defaults again (a game's: the global ones) */
+void im_stick_reset(Config *c, int stick);
 /* A stick's setting as it applies: the game's own (its side's key, else the
  * one for both sticks), else the global one the same way; NULL when none
  * is set. game may be NULL. */

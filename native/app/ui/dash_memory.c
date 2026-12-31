@@ -6,6 +6,7 @@
  * copied out (exports/), back in, or deleted; and their save states.
  */
 #include "native/app/ui/dash_int.h"
+#include "native/app/ui/sound.h"
 #include "native/app/ui/xbox_data.h"
 #include "native/app/ui/xemu_import.h"
 #include "native/kernel/kernel.h"
@@ -713,6 +714,32 @@ static void del_title_choice(Dash *d, int choice)
     dash_ask(T(S_CONFIRM_DELETE), del_title);
 }
 
+/* the saves as tiles (icons and names, as the games' icons view) or a list:
+ * the Memory screen's and a game's; Back or V changes it */
+static bool saves_tiles(void)
+{
+    const char *v = cfg_get(&D.global, "ui.saves");
+    bool tiles = v && !strcmp(v, "icons");
+    if (D.in.view && !D.ask) {
+        tiles = !tiles;
+        cfg_set(&D.global, "ui.saves", tiles ? "icons" : "list");
+        cfg_save(&D.global);
+        /* (rows of tiles or rows: the selection in sight either way) */
+        D.scroll[dash_top()] = tiles ? 0 : D.sel[dash_top()];
+        snd_play(SND_TAB);
+    }
+    return tiles;
+}
+
+/* the hints of both, the view's with them */
+static void saves_hints(const char *a, const char *b, const char *x, const char *y)
+{
+    draw_hints_fit(hint_width(0, NULL, a) + hint_width(1, NULL, b) + hint_width(2, NULL, x) +
+                   hint_width(3, NULL, y) + hint_width(5, NULL, T(S_VIEW)));
+    draw_hint_at(draw_hints(a, b, x, y), 5, T(S_VIEW));
+    draw_hints_fit(0);
+}
+
 void scr_memory(void)
 {
     const float W = ui_w(), H = ui_h();
@@ -734,12 +761,17 @@ void scr_memory(void)
         ui_text(W / 2, H * 0.45f, T(S_NO_SAVES), 26, UI_FONT_REGULAR, UI_GREY, UI_ALIGN_CENTER);
     }
     List l;
-    list_begin(&l, 74, 150, W - 148, H - 244, 76);
+    const bool tiles = saves_tiles();
+    if (tiles) {
+        tiles_begin(&l, 140, H - 244);
+    } else {
+        list_begin(&l, 74, 150, W - 148, H - 244, 76);
+    }
     for (int i = 0; i < g_ntitles; i++) {
         Entry *e = &g_titles[i];
         char sz[48];
         size_text(e->bytes, sz, sizeof(sz));
-        if (list_row_icon(&l, e->icon, e->name, e->id, sz, NULL)) {
+        if (tiles ? tile_row(&l, e->icon, e->name, sz) : list_row_icon(&l, e->icon, e->name, e->id, sz, NULL)) {
             g_title = e;
             D.sel[SCR_MEMORY_TITLE] = 0;
             load_saves();
@@ -756,14 +788,18 @@ void scr_memory(void)
             dash_choose(T(in_lib ? S_DELETE_WHAT_LIB_Q : S_DELETE_WHAT_Q), choices, 2, del_title_choice);
         }
     }
-    list_end(&l);
+    if (tiles) {
+        tiles_end(&l);
+    } else {
+        list_end(&l);
+    }
     if (D.in.y) {
         import_ask();
     }
     if (D.in.back) {
         dash_pop();
     }
-    draw_hints(T(S_SELECT), T(S_BACK), T(S_DELETE), T(S_IMPORT_SAVES));
+    saves_hints(T(S_SELECT), T(S_BACK), T(S_DELETE), T(S_IMPORT_SAVES));
 }
 
 static void del_save(Dash *d)
@@ -823,8 +859,16 @@ void scr_memory_title(void)
     }
 #endif
     draw_header(g_title->name, T(S_SAVED_GAMES));
+    if (!g_nsaves) {
+        ui_text(W / 2, H * 0.45f, T(S_NO_SAVES_GAME), 26, UI_FONT_REGULAR, UI_GREY, UI_ALIGN_CENTER);
+    }
     List l;
-    list_begin(&l, 74, 150, W - 148, H - 244, 76);
+    const bool tiles = saves_tiles();
+    if (tiles) {
+        tiles_begin(&l, 140, H - 244);
+    } else {
+        list_begin(&l, 74, 150, W - 148, H - 244, 76);
+    }
     for (int i = 0; i < g_nsaves; i++) {
         Entry *e = &g_saves[i];
         char sub[160] = "", sz[48];
@@ -835,7 +879,13 @@ void scr_memory_title(void)
                      e->exported_only ? "  [exports]" : "");
         }
         size_text(e->bytes, sz, sizeof(sz));
-        list_row_icon(&l, e->icon, e->name, sub, sz, NULL);
+        if (tiles) {
+            char info[224];
+            snprintf(info, sizeof(info), "%s%s%s", sz, sub[0] ? "  ·  " : "", sub);
+            tile_row(&l, e->icon, e->name, info);
+        } else {
+            list_row_icon(&l, e->icon, e->name, sub, sz, NULL);
+        }
         if (list_selected(&l)) {
             if (D.in.x && !e->exported_only) {
                 g_target = i;
@@ -866,12 +916,16 @@ void scr_memory_title(void)
             }
         }
     }
-    list_end(&l);
+    if (tiles) {
+        tiles_end(&l);
+    } else {
+        list_end(&l);
+    }
     if (D.in.back) {
         load_titles();
         dash_pop();
     }
-    draw_hints(T(S_EXPORT), T(S_BACK), T(S_DELETE), T(S_COPY));
+    saves_hints(T(S_EXPORT), T(S_BACK), T(S_DELETE), T(S_COPY));
 }
 
 /* ---- a game's saves, from its page (#563): its list (the Memory screen's),
@@ -993,7 +1047,8 @@ void scr_game_saves(void)
     }
     draw_header(g->g.title, xi_running() ? T(S_IMPORTING) : T(S_SAVED_GAMES));
     List l;
-    list_begin(&l, 74, 150, W - 148, H - 244, 66);
+    list_begin(&l, 74, 150, W - 148, dash_list_h(150, 66), 66);
+    (void)H;
     char v[1200];
     snprintf(v, sizeof(v), "%d", g_game_saves);
     if (list_row(&l, T(S_SAVES_LIST), v, NULL)) {
@@ -1005,6 +1060,7 @@ void scr_game_saves(void)
             dash_toast(T(S_NO_SAVES_GAME));
         }
     }
+    row_help(&l, S_H_SAVES_LIST);
 #ifndef XBASED_UWP
     dir_tail(g_game.dir, v, sizeof(v));
     if (list_row(&l, T(S_SAVES_WHERE), v, NULL)) {
@@ -1026,6 +1082,7 @@ void scr_game_saves(void)
     if (list_row(&l, T(S_IMPORT_SAVES_ROW), NULL, NULL)) {
         import_ask();
     }
+    row_help(&l, S_H_IMPORT_SAVES);
     if (list_row(&l, T(S_EXPORT_SAVES_ROW), NULL, NULL)) {
         if (g_game_saves) {
             dash_browse_folder(T(S_EXPORT_FOLDER), export_cb, NULL);
@@ -1033,7 +1090,9 @@ void scr_game_saves(void)
             dash_toast(T(S_NO_SAVES_GAME));
         }
     }
+    row_help(&l, S_H_EXPORT_SAVES);
     list_end(&l);
+    dash_help_draw();
     if (D.in.back) {
         g_game_of = NULL;   /* (g_title: the Memory screen's again) */
         dash_pop();

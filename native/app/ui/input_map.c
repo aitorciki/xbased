@@ -1574,6 +1574,24 @@ const char *im_stick_value(const Config *game, const Config *global, int stick, 
     return NULL;
 }
 
+void im_stick_reset(Config *c, int stick)
+{
+    stick = stick ? 1 : 0;
+    for (int i = 0; i < IM_SK_COUNT; i++) {
+        /* (one from before the two sticks had their own: the other's keeps it) */
+        const char *both = cfg_get(c, k_sk_both[i]);
+        if (both) {
+            char v[64];
+            snprintf(v, sizeof(v), "%s", both);
+            if (!cfg_get(c, k_sk[!stick][i])) {
+                cfg_set(c, k_sk[!stick][i], v);
+            }
+            cfg_unset(c, k_sk_both[i]);
+        }
+        cfg_unset(c, k_sk[stick][i]);
+    }
+}
+
 /* The response curves (#356): the output at 20, 40, 60 and 80 % of the
  * stick's travel. Many Xbox shooters turn the camera on a steep curve of
  * their own, slow over most of the travel and fast at its end: aggressive

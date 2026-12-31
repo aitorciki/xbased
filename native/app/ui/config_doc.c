@@ -41,7 +41,7 @@ static const CfgDoc k_docs[] = {
     /* display */
     {"fullscreen", "Fullscreen: 1 plays games full screen, 0 in a window"},
     {"fsrate", "Full screen refresh: desktop keeps the display's mode, 60 switches to its highest multiple of 60 Hz"},
-    {"monitor", "Output screen: the name Settings shows for it (empty: where the system opens it; xbased.ini only)"},
+    {"monitor", "Output screen: the name Settings shows for it (empty: where the system opens it)"},
     {"vsync", "Vertical sync: 1 on, 2 adaptive (a late frame shows at once, torn), 0 off"},
     {"maxfps", "Uncapped games' limit: refresh (the display's rate), frames a second, or 0 for none"},
     {"aspect", "Aspect ratio: auto (16:9 when the game draws widescreen or a widescreen patch is on, its movies in their "
@@ -72,8 +72,7 @@ static const CfgDoc k_docs[] = {
     /* audio */
     {"audio", "Audio output: stereo, mono, surround (Dolby Surround, for a Pro Logic receiver) or 5.1 for Dolby Digital "
               "games"},
-    {"audio.device", "Output device: the name Settings shows for it, of every game's sound and the menu's (empty: the "
-                     "system's default; xbased.ini only)"},
+    {"audio.device", "Output device: the name Settings shows for it (empty: the system's default)"},
     {"volume", "Volume: percent, 0 to 200"},
     {"mutebg", "Mute in background: 1 silences the game while its window isn't in front, 0 doesn't"},
     {"soundtracks", "Custom soundtracks: a folder of music the games get as the console's soundtracks (empty: off)"},
@@ -129,10 +128,10 @@ static const CfgDoc k_docs[] = {
     {"gun.sight", "Light gun sight: on, stick (only guns aimed with a stick) or off"},
     {"gun.aim", "A light gun on a stick: move (the stick moves the sight) or point (the stick points at the spot)"},
     {"voice", "Xbox Communicator in player 1's controller: 1 plugged in, 0 not"},
-    {"voice.mic", "Communicator microphone: the device's name (empty: the system's default; xbased.ini only)"},
+    {"voice.mic", "Communicator microphone: the device's name (empty: the system's default)"},
     {"voice.device", "Communicator output: the name of the device its voices are heard on (empty: the system's default; "
                      "xbased.ini only)"},
-    {"voice.volume", "Communicator volume: percent, 0 to 200 (xbased.ini only)"},
+    {"voice.volume", "Communicator volume: percent, 0 to 200"},
     {"mu", "Memory unit in player 1's controller: 1 plugged in, 0 not"},
     {"usbkbd", "USB keyboard, for the games that take one (Phantasy Star Online): 1 plugged in, 0 not"},
     {"ff.speed", "Fast forward speed: how many times faster the game goes, 2 to 16"},
@@ -185,6 +184,7 @@ static const CfgDoc k_docs[] = {
     {"ui.arcadelast", "Arcade games last: 1 yes, 0 no"},
     {"ui.sort", "Order of the games: name, publisher, year or custom"},
     {"ui.view", "View of the games: large, small or icons"},
+    {"ui.saves", "View of the saved games: list or icons"},
     {"ui.rows", "Rows of small covers: 3 to 6"},
     {"ui.browse", "The folder the file browser showed last"},
     {"disc.copyto", "The folder a disc was copied to last"},

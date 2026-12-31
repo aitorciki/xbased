@@ -18,6 +18,7 @@
 static struct {
     char name[SCREEN_NAME];     /* the chosen one's */
     SDL_DisplayID on;           /* the chosen one, with the window put on it (0: not put by us) */
+    SDL_DisplayID from;         /* the one the window was on before any was chosen */
     bool look;                  /* something changed: screen_follow looks */
     bool watched;
     bool at60;                  /* full screen as screen_full was last told */
@@ -245,12 +246,22 @@ static void move(SDL_Window *w, SDL_DisplayID d)
     }
 }
 
+/* Where the window goes: the chosen one; with none chosen any more (a
+ * game's own, back in the menu), where it was before; else the main one */
+static SDL_DisplayID target(SDL_DisplayID chosen_one)
+{
+    SDL_Rect at;
+    return chosen_one                                                       ? chosen_one
+           : !S.name[0] && S.from && SDL_GetDisplayBounds(S.from, &at) ? S.from
+                                                                        : SDL_GetPrimaryDisplay();
+}
+
 void screen_follow(SDL_Window *w)
 {
     const Uint64 now = SDL_GetTicks();
     S.hidden = !(SDL_GetWindowFlags(w) & SDL_WINDOW_MINIMIZED) ? 0 : S.hidden ? S.hidden : now | 1;
     if (S.look) {
-        const SDL_DisplayID to = chosen(), d = to ? to : SDL_GetPrimaryDisplay();
+        const SDL_DisplayID to = chosen(), d = target(to);
         if (to != S.on && S.hidden && now - S.hidden > 3000) {
             return;     /* minimized by the user: moved once it's back (Windows 11 minimizes those of a screen that goes) */
         }
@@ -258,10 +269,13 @@ void screen_follow(SDL_Window *w)
         if (to == S.on || !d) {
             return;
         }
+        if (!S.on) {
+            S.from = SDL_GetDisplayForWindow(w);
+        }
         S.on = to;
         S.to = d;
         S.tries = 3;
-        nc_log("xbased-app", "the window to the screen %s%s", to ? S.name : SDL_GetDisplayName(d), to ? "" : " (the main one)");
+        nc_log("xbased-app", "the window to the screen %s%s", to ? S.name : SDL_GetDisplayName(d), to || d == S.from ? "" : " (the main one)");
     } else if (!S.check || now < S.check) {
         return;
     } else {

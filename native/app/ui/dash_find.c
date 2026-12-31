@@ -709,7 +709,7 @@ void scr_find(void)
     if (F.editing) {
         dash_osk_fit(70, 520, 60, &lw, &ks);    /* (the keyboard beside it) */
     }
-    const float lx = 70, ly = 140, lh = H - 140 - 110;
+    const float lx = 70, ly = 140, lh = F.editing ? H - 140 - 110 : dash_list_h(140, 52);
     List l;
     list_begin(&l, lx, ly, lw, lh, 52);
     l.focused = !F.editing && !D.ask;
@@ -719,6 +719,7 @@ void scr_find(void)
     if (list_row(&l, T(S_SEARCH), shown, NULL)) {
         edit(true);
     }
+    row_help(&l, S_H_SEARCH);
     int delta = 0;
     /* a system: the Xbox's games or the Chihiro's, a row only when the
      * library has both */
@@ -733,6 +734,7 @@ void scr_find(void)
             if (list_row(&l, T(S_SYSTEM), system_name(F.sys), &delta)) {
                 delta = 1;
             }
+            row_help(&l, S_H_FILTER);
             if (delta) {
                 F.sys = (F.sys + delta + 3) % 3;
             }
@@ -753,6 +755,7 @@ void scr_find(void)
     if (list_row(&l, T(S_PUBLISHER), F.pub[0] ? (F.pub[0] == '?' ? T(S_UNKNOWN) : F.pub) : T(S_ALL), &delta)) {
         delta = 1;
     }
+    row_help(&l, S_H_FILTER);
     if (delta && np) {
         pi = pi + delta < -1 ? np - 1 : pi + delta >= np ? -1 : pi + delta;
         snprintf(F.pub, sizeof(F.pub), "%s", pi < 0 ? "" : pubs[pi]);
@@ -771,6 +774,7 @@ void scr_find(void)
     if (list_row(&l, T(S_YEAR), !F.year ? T(S_ALL) : F.year < 0 ? T(S_UNKNOWN) : yt, &delta)) {
         delta = 1;
     }
+    row_help(&l, S_H_FILTER);
     if (delta && ny) {
         yi = yi + delta < -1 ? ny - 1 : yi + delta >= ny ? -1 : yi + delta;
         F.year = yi < 0 ? 0 : ys[yi];
@@ -784,6 +788,7 @@ void scr_find(void)
     if (list_row(&l, T(S_REGION), region_name(F.region), &delta)) {
         delta = 1;
     }
+    row_help(&l, S_H_FILTER);
     if (delta) {
         F.region = k_regions[(ri + delta + 4) % 4];
     }
@@ -792,11 +797,14 @@ void scr_find(void)
     const char *sn[] = {T(S_SORT_NAME), T(S_PUBLISHER), T(S_YEAR), T(S_SORT_CUSTOM)};
     opt_choice(&l, S_SORT_BY, "ui.sort", sv, sn, 4, "name");
     const bool custom = read_sort() == 3;
-    if (custom && list_row(&l, T(S_CHANGE_ORDER), NULL, NULL)) {
-        /* the games, all of them (no search), their order to change */
-        clear_all();
-        dash_games_reorder();
-        dash_pop();
+    if (custom) {
+        if (list_row(&l, T(S_CHANGE_ORDER), NULL, NULL)) {
+            /* the games, all of them (no search), their order to change */
+            clear_all();
+            dash_games_reorder();
+            dash_pop();
+        }
+        row_help(&l, S_H_CHANGE_ORDER);
     }
     static const char *const vv[] = {"large", "small", "icons"};
     const char *vn[] = {T(S_VIEW_LARGE), T(S_VIEW_SMALL), T(S_VIEW_ICONS)};
@@ -820,13 +828,19 @@ void scr_find(void)
     if (list_row(&l, T(S_CLEAR_FILTERS), NULL, NULL)) {
         clear_all();
     }
+    row_help(&l, S_H_CLEAR_FILTERS);
     if (list_row(&l, T(S_COVERS_ALL), NULL, NULL)) {
         lib_fetch_all_covers();
     }
+    row_help(&l, S_H_COVERS_ALL);
     if (list_row(&l, T(S_SHOW_GAMES), NULL, NULL)) {
         dash_pop();
     }
+    row_help(&l, S_H_SHOW_GAMES);
     list_end(&l);
+    if (!F.editing) {
+        dash_help_draw();
+    }
     if (F.editing) {
         /* the keyboard, and the first games the search finds under it */
         const float kx = lx + lw + 60;

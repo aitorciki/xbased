@@ -575,7 +575,7 @@ static void row_phone_turn(List *l)
  * the global ones (win_main.c live_read); the Display tab (#787). The Xbox:
  * always the whole screen, the TV's mode. */
 #ifndef XBASED_UWP
-/* The devices one of the global settings chooses among, asked for once a
+/* The devices one of the settings chooses among, asked for once a
  * second */
 typedef struct {
     double at;
@@ -606,7 +606,7 @@ static const char *device_text(const char *name, char *buf, size_t n)
     return name;
 }
 
-/* None (its text none), those there, and the chosen one while it's away */
+/* None (its text none), those there, and the chosen ones while they're away */
 static void opt_device(List *l, enum UiStr label, const char *key, enum UiStr none, DeviceList *d,
                        int (*ask)(int, char (*)[NC_SOUND_NAME]), int what)
 {
@@ -614,22 +614,27 @@ static void opt_device(List *l, enum UiStr label, const char *key, enum UiStr no
         d->at = ui_time();
         d->n = ask(what, d->name);
     }
-    static char own[NC_SOUND_NAME], away[NC_SOUND_NAME + 64], text[NC_SOUND_DEVICES][NC_SOUND_NAME + 32];
-    const char *vals[NC_SOUND_DEVICES + 2] = {""}, *names[NC_SOUND_DEVICES + 2] = {T(none)};
+    static char own[2][NC_SOUND_NAME], away[2][NC_SOUND_NAME + 64], text[NC_SOUND_DEVICES][NC_SOUND_NAME + 32];
+    const char *vals[NC_SOUND_DEVICES + 3] = {""}, *names[NC_SOUND_DEVICES + 3] = {T(none)};
     int n = 1;
-    const char *v = cfg_get(&D.global, key);
-    bool there = !v || !v[0];
     for (int i = 0; i < d->n; i++) {
         vals[n] = d->name[i];
         names[n++] = device_text(d->name[i], text[i], sizeof(text[i]));
-        there |= v && !strcmp(v, d->name[i]);
     }
-    if (!there) {
-        char t[NC_SOUND_NAME + 32];
-        snprintf(own, sizeof(own), "%s", v);
-        snprintf(away, sizeof(away), T(S_NOT_CONNECTED), device_text(own, t, sizeof(t)));
-        vals[n] = own;
-        names[n++] = away;
+    /* the global one, and the game's when a game's are edited */
+    const char *set[2] = {cfg_get(&D.global, key), D.editing_game ? cfg_get(&D.game, key) : NULL};
+    for (int k = 0; k < 2; k++) {
+        bool there = !set[k];
+        for (int i = 0; i < n && !there; i++) {
+            there = !strcmp(set[k], vals[i]);
+        }
+        if (!there) {
+            char t[NC_SOUND_NAME + 32];
+            snprintf(own[k], sizeof(own[k]), "%s", set[k]);
+            snprintf(away[k], sizeof(away[k]), T(S_NOT_CONNECTED), device_text(own[k], t, sizeof(t)));
+            vals[n] = own[k];
+            names[n++] = away[k];
+        }
     }
     opt_choice(l, label, key, vals, names, n, "");
 }
@@ -651,17 +656,15 @@ static int ask_screens(int what, char (*names)[NC_SOUND_NAME])
 #endif
 
 /* the games' sound: the console's audio setting, which they mix for, and the
- * volume (a game mixed louder or quieter than the others has its own, #336);
- * the device, every game's, with it */
+ * volume (a game mixed louder or quieter than the others has its own, #336),
+ * and the device it's heard on */
 static void rows_audio(List *l)
 {
     static const char *const av[] = {"stereo", "mono", "surround", "5.1"};
     const char *an[] = {T(S_STEREO), T(S_MONO), T(S_SURROUND), T(S_SURROUND51)};
     opt_choice(l, S_AUDIO_OUTPUT, "audio", av, an, 4, "stereo");
 #ifndef XBASED_UWP
-    if (!D.editing_game) {
-        opt_sound_device(l, S_AUDIO_DEVICE, "audio.device", NC_SOUND_OUT);
-    }
+    opt_sound_device(l, S_AUDIO_DEVICE, "audio.device", NC_SOUND_OUT);
 #endif
     opt_int(l, S_VOLUME, "volume", 0, 200, 5, 100, "%");
 #if !defined(XBASED_UWP) && !defined(__ANDROID__)   /* (Android: a game behind another app waits) */
@@ -669,14 +672,23 @@ static void rows_audio(List *l)
 #endif
 }
 
+/* the Communicator's (plugged in on Controls); the Xbox's voices go where
+ * the games are heard, and its microphone isn't one of ours */
+static void rows_voice(List *l)
+{
+#ifndef XBASED_UWP
+    opt_sound_device(l, S_VOICE_MIC, "voice.mic", NC_SOUND_MIC);
+    opt_sound_device(l, S_VOICE_OUT, "voice.device", NC_SOUND_VOICE);
+#endif
+    opt_int(l, S_VOICE_VOLUME, "voice.volume", 0, 200, 5, 100, "%");
+}
+
 static void rows_display(List *l)
 {
 #if !defined(XBASED_UWP) && !defined(__ANDROID__)   /* (Android: always the whole screen) */
     opt_bool(l, S_FULLSCREEN, "fullscreen", true, true);
-    if (!D.editing_game) {
-        static DeviceList d;
-        opt_device(l, S_OUT_SCREEN, "monitor", S_AUTO, &d, ask_screens, 0);
-    }
+    static DeviceList screens;
+    opt_device(l, S_OUT_SCREEN, "monitor", S_AUTO, &screens, ask_screens, 0);
     static const char *const fv[] = {"desktop", "60"};
     const char *fn[] = {T(S_FSRATE_DESKTOP), T(S_FSRATE_60)};
     opt_choice(l, S_FSRATE, "fsrate", fv, fn, 2, "desktop");
@@ -755,6 +767,60 @@ void opt_crop(List *l)
     }
 }
 
+/* The four sides at once, 4 console pixels across for 3 down: the same part
+ * of the 640x480 picture both ways, so its shape stays in any aspect ratio */
+static void opt_crop_even(List *l)
+{
+    static const int k[] = {0, 1, 2, 3, 4, 6, 8, 12};
+    const int n = (int)SDL_arraysize(k);
+    int side[4], at = -1;
+    bool own = false, any = false;
+    for (int i = 0; i < 4; i++) {
+        const char *g = D.editing_game ? cfg_get(&D.game, k_crop_key[i]) : NULL;
+        const char *v = g ? g : cfg_get(&D.global, k_crop_key[i]);
+        own |= g != NULL;
+        side[i] = v ? atoi(v) : 0;
+        any |= side[i] != 0;
+    }
+    for (int i = 0; i < n; i++) {
+        if (side[0] == 4 * k[i] && side[1] == side[0] && side[2] == 3 * k[i] && side[3] == side[2]) {
+            at = i;
+        }
+    }
+    char name[64], text[160];
+    if (at > 0) {
+        snprintf(name, sizeof(name), "%d x %d px", 4 * k[at], 3 * k[at]);
+    } else {
+        snprintf(name, sizeof(name), "%s", T(any ? S_CROP_CUSTOM : S_OFF));
+    }
+    const bool global = D.editing_game && !own;
+    if (global) {
+        snprintf(text, sizeof(text), "%s (%s)", T(S_DEFAULT_GLOBAL), name);
+    } else {
+        snprintf(text, sizeof(text), "%s", name);
+    }
+    int delta = 0;
+    if (list_row(l, T(S_CROP_EVEN), text, &delta)) {
+        delta = 1;
+    }
+    row_help(l, S_H_CROP_EVEN);
+    if (!delta) {
+        return;
+    }
+    /* the values in turn; a game's: "global" before the first */
+    const int first = D.editing_game ? -1 : 0, count = n - first;
+    const int now = global ? -1 : at < 0 ? 0 : at;
+    const int to = first + ((now - first + (delta > 0 ? 1 : -1)) % count + count) % count;
+    Config *c = D.editing_game ? &D.game : &D.global;
+    for (int i = 0; i < 4; i++) {
+        if (to < 0) {
+            cfg_unset(c, k_crop_key[i]);
+        } else {
+            cfg_set_int(c, k_crop_key[i], (i < 2 ? 4 : 3) * k[to]);
+        }
+    }
+}
+
 void scr_crop(void)
 {
     draw_header(T(S_CROP), D.editing_game && D.cur ? D.cur->g.title : NULL);
@@ -762,15 +828,23 @@ void scr_crop(void)
     List l;
     list_begin(&l, 74, ly, ui_w() - 148, dash_list_h(ly, 58), 58);
     l.focused = !D.ask;
-    static const char *const crv[] = {"0", "1", "2", "3", "4", "6", "8", "12", "16", "24", "32", "48"};
-    const char *crn[] = {T(S_OFF), "1 px", "2 px", "3 px", "4 px", "6 px", "8 px", "12 px", "16 px", "24 px", "32 px", "48 px"};
+    static const char *const crv[] = {"0", "1", "2", "3", "4", "6", "8", "9", "12", "16", "18", "24", "32", "36", "48"};
+    const char *crn[] = {T(S_OFF), "1 px", "2 px", "3 px", "4 px", "6 px", "8 px", "9 px", "12 px",
+                         "16 px", "18 px", "24 px", "32 px", "36 px", "48 px"};
     static const enum UiStr label[4] = {S_CROP_LEFT, S_CROP_RIGHT, S_CROP_TOP, S_CROP_BOTTOM};
     for (int i = 0; i < 4; i++) {
-        opt_choice(&l, label[i], k_crop_key[i], crv, crn, 12, "0");
+        opt_choice(&l, label[i], k_crop_key[i], crv, crn, (int)SDL_arraysize(crv), "0");
         if (list_selected(&l)) {
             dash_help(T(S_H_CROP), HELP_NOW);
         }
     }
+    opt_crop_even(&l);
+    if (list_row(&l, T(S_SO_RESET), NULL, NULL)) {
+        for (int i = 0; i < 4; i++) {
+            cfg_unset(D.editing_game ? &D.game : &D.global, k_crop_key[i]);
+        }
+    }
+    row_help(&l, S_H_CROP_RESET);
     list_end(&l);
     dash_help_draw();
     if (D.in.back && !D.ask) {
@@ -1118,13 +1192,7 @@ void scr_settings(void)
                 }
             }
         }
-        /* the Communicator's (plugged in on Controls); the Xbox's voices go
-         * where the games are heard, and its microphone isn't one of ours */
-#ifndef XBASED_UWP
-        opt_sound_device(&l, S_VOICE_MIC, "voice.mic", NC_SOUND_MIC);
-        opt_sound_device(&l, S_VOICE_OUT, "voice.device", NC_SOUND_VOICE);
-#endif
-        opt_int(&l, S_VOICE_VOLUME, "voice.volume", 0, 200, 5, 100, "%");
+        rows_voice(&l);
         break;      /* the interface's sounds: on Interface (#400: they were on both) */
     }
     case TAB_SYSTEM: {
@@ -1668,6 +1736,9 @@ static void rows_game_controls(List *l)
         if (list_row(l, T(S_STICK_ZONES), val, NULL)) {
             dash_push(SCR_STICKS);
         }
+        if (list_selected(l)) {
+            dash_help(T(S_H_GAME_STICKS), HELP_ON_RESUME);
+        }
     }
     invert_rows(l);
     {
@@ -1725,6 +1796,7 @@ void scr_game_settings(void)
         break;
     case GT_AUDIO:
         rows_audio(&l);
+        rows_voice(&l);
         break;
     case GT_CONTROLS:
         rows_game_controls(&l);
@@ -2519,7 +2591,7 @@ static void stick_box(int s, SDL_Gamepad *pad, float bx, float by, float S, floa
     const float *cv = im_stick_curve(D.editing_game ? &D.game : NULL, &D.global, s, cvb) ? cvb : NULL;
     const float cx = bx + S / 2, cy = by + S / 2, h = S / 2;
     /* the stick the rows below set: its name and its panel lit */
-    ui_text(cx, by - 30, T(s ? S_IN_RSTICK : S_IN_LSTICK), 20, UI_FONT_BOLD, on ? UI_GREEN_HI : UI_GREY,
+    ui_text(cx, by - 42, T(s ? S_IN_RSTICK : S_IN_LSTICK), 20, UI_FONT_BOLD, on ? UI_GREEN_HI : UI_GREY,
             UI_ALIGN_CENTER);
     ui_round(bx - 12, by - 12, S + 24, S + 24, 12, UI_PANEL);
     if (on) {
@@ -2642,7 +2714,7 @@ static int g_stick_on;
 
 void scr_sticks(void)
 {
-    const float W = ui_w(), H = ui_h();
+    const float W = ui_w();
     if (ui_time() - g_sticks_seen > 0.5) {
         memset(g_reach, 0, sizeof(g_reach));    /* a fresh look each time it opens */
         g_stick_on = 0;
@@ -2693,33 +2765,39 @@ void scr_sticks(void)
     }
 
     SDL_Gamepad *pad = dash_active_pad();
-    const float by = 196;
-    /* the boxes as large as the screen leaves above the settings: five, or
-     * nine with a custom response curve's points (#356), fewer shown (the
-     * list scrolls) rather than boxes under 140 */
+    /* the settings at the left, the sticks beside them (as the calibration's
+     * screen), the selected row's help under both. A narrow window (4:3) has
+     * room for one stick, the one being set. */
     const char *cur = im_stick_value(D.editing_game ? &D.game : NULL, &D.global, g_stick_on, IM_SK_CURVE);
-    int rows = cur && !strcmp(cur, "custom") ? 9 : 5;
-    while (rows > 4 && H - by - 96 - rows * 44 - 70 < 140) {
-        rows--;
-    }
-    const float S = fminf(fminf(220, (W - 200) / 2 - 60), H - by - 96 - rows * 44 - 70);
-    const float gap = fminf(160, W - 2 * S - 200);
-    const float bx[2] = {W / 2 - S - gap / 2, W / 2 + gap / 2};
+    const float top = 190, lh = dash_list_h(top, 58), by = top + 48;
+    const bool one = W < 1180;
+    const float lwid = one ? W - 148 - 250 : 600;
+    const float rx = 74 + lwid + (one ? 30 : 40), rw = W - 74 - rx, gap = 52;
+    const float S = fminf(fminf(220, one ? rw - 24 : (rw - gap - 24) / 2), lh - 48 - 84);
+    const float cx = rx + rw / 2;
+    const float bx[2] = {one ? cx - S / 2 : cx - S - gap / 2, one ? cx - S / 2 : cx + gap / 2};
     for (int s = 0; s < 2; s++) {
+        if (one && s != g_stick_on) {
+            continue;
+        }
         stick_box(s, pad, bx[s], by, S, dz[s], adz[s], range[s], round[s], s == g_stick_on);
         if (D.in.click && D.in.mx >= bx[s] - 12 && D.in.mx < bx[s] + S + 12 && D.in.my >= by - 40 &&
             D.in.my < by + S + 12) {
             g_stick_on = s;
         }
     }
-    /* LB and RB (Q and E) beside the pictures, as at a tab bar's ends */
-    shoulder_key(bx[0] - 12 - 18 - shoulder_width(0), by + S / 2 - 15, 0);
-    shoulder_key(bx[1] + S + 12 + 18, by + S / 2 - 15, 1);
-    ui_text(W / 2, by + S + 52, T(pad ? S_STICK_ROTATE : S_STICK_NO_PAD), 18, UI_FONT_REGULAR,
-            pad ? UI_GREY : UI_RED, UI_ALIGN_CENTER);
+    /* LB and RB (Q and E) over the pictures' outer ends, as at a tab bar's */
+    shoulder_key(bx[0] - 12, by - 50, 0);
+    shoulder_key(bx[1] + S + 12 - shoulder_width(1), by - 50, 1);
+    char say[3][512];
+    const int nsay = dash_wrap_lines(T(pad ? S_STICK_ROTATE : S_STICK_NO_PAD), 18, UI_FONT_REGULAR, rw, say, 3);
+    for (int i = 0; i < nsay; i++) {
+        ui_text(cx, by + S + 56 + 24 * (float)i, say[i], 18, UI_FONT_REGULAR, pad ? UI_GREY : UI_RED, UI_ALIGN_CENTER);
+    }
 
     List l;
-    list_begin(&l, 74, by + S + 96, W - 148, rows * 44, 44);
+    list_begin(&l, 74, top, lwid, lh, 58);
+    l.fs = one ? 21 : 0;
     const int s = g_stick_on;
     opt_int(&l, S_STICK_RANGE, im_stick_key(s, IM_SK_RANGE), 50, 150, 5, 100, "%");
     static const char *const sv[] = {"round", "square"};
@@ -2738,7 +2816,14 @@ void scr_sticks(void)
             opt_int(&l, cp[i], im_stick_key(s, IM_SK_CP1 + i), 0, 100, 5, 20 * (i + 1), "%");
         }
     }
+    if (list_row(&l, T(S_SO_RESET), NULL, NULL)) {
+        im_stick_reset(D.editing_game ? &D.game : &D.global, s);
+    }
+    if (list_selected(&l)) {
+        dash_help(T(S_H_STICK_RESET), HELP_ON_RESUME);
+    }
     list_end(&l);
+    dash_help_draw();
     if (D.in.x) {
         memset(g_reach, 0, sizeof(g_reach));
     }
@@ -2848,17 +2933,19 @@ void scr_triggers(void)
     ui_text(lx, ly, T(S_TRIGGER_GAME), 18, UI_FONT_REGULAR, UI_GREY, UI_ALIGN_LEFT);
 
     SDL_Gamepad *pad = dash_active_pad();
-    const float by = 214, BH = 230, gap = fminf(420, W - 480);
+    /* (as tall as the settings under them and their help leave) */
+    const float by = 206, BH = 136, gap = fminf(420, W - 480);
     trigger_bar(0, pad, W / 2 - gap / 2, by, BH, dz, full);
     trigger_bar(1, pad, W / 2 + gap / 2, by, BH, dz, full);
-    ui_text(W / 2, by + BH + 70, T(pad ? S_TRIGGER_PRESS : S_TRIGGER_NO_PAD), 18, UI_FONT_REGULAR,
+    ui_text(W / 2, by + BH + 66, T(pad ? S_TRIGGER_PRESS : S_TRIGGER_NO_PAD), 18, UI_FONT_REGULAR,
             pad ? UI_GREY : UI_RED, UI_ALIGN_CENTER);
 
     List l;
-    list_begin(&l, 74, by + BH + 112, W - 148, 2 * 44, 44);
+    list_begin(&l, 74, 450, W - 148, 2 * 44, 44);
     opt_int(&l, S_TRIGGER_DEADZONE, "trigger.deadzone", 0, 50, 2, 10, "%");
     opt_int(&l, S_TRIGGER_FULL, "trigger.full", 50, 100, 5, 100, "%");
     list_end(&l);
+    dash_help_draw();
     if (D.in.x) {
         memset(g_tpeak, 0, sizeof(g_tpeak));
     }

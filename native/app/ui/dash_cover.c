@@ -140,13 +140,22 @@ static void hub(LibGame *g, float lx, float ly, float lw, float lh)
     UiTex *cur = lib_cover(g);
     picture(cur, T(S_COVER_NO_COVER));
     List l;
-    list_begin(&l, lx, ly, lw, lh, 60);
+    /* its box as tall as its options, their help under it, beside the cover */
+    int n = 2 + !arcade + lib_has_cover(g);
+#if !defined(XBASED_UWP) && !defined(__ANDROID__)
+    n++;    /* its folder */
+#endif
+    list_begin(&l, lx, ly, lw, fminf(lh, 60.0f * (float)n), 60);
+    dash_help_area(lx - 4, lw);
     l.focused = !D.ask;
     /* (a Chihiro game's box isn't in the list: OutRun 2's would be its Xbox port's) */
     if (!arcade && list_row(&l, T(S_COVER_ONLINE), NULL, NULL)) {
         view(ONLINE);
         list_end(&l);
         return;
+    }
+    if (!arcade) {
+        row_help(&l, S_H_COVER_ONLINE);
     }
     char count[16] = "";
     if (C.nfiles) {
@@ -157,14 +166,14 @@ static void hub(LibGame *g, float lx, float ly, float lw, float lh)
         list_end(&l);
         return;
     }
+    row_help(&l, S_H_COVER_MINE);
     if (list_row(&l, T(S_COVER_FILE), NULL, NULL)) {
         dash_cover_from_file();
     }
+    row_help(&l, S_H_COVER_FILE);
 #if !defined(XBASED_UWP) && !defined(__ANDROID__)   /* (a phone: nothing opens a path) */
     const bool open_dir = list_row(&l, T(S_COVER_OPEN_DIR), NULL, NULL);
-    if (list_selected(&l)) {
-        dash_help(T(S_H_COVER_DIR), HELP_NOW);  /* what goes in it */
-    }
+    row_help(&l, S_H_COVER_DIR);    /* what goes in it */
     if (open_dir) {
         char dir[1200];
         lib_cover_dir(g, dir, sizeof(dir));
@@ -179,10 +188,14 @@ static void hub(LibGame *g, float lx, float ly, float lw, float lh)
         }
     }
 #endif
-    if (lib_has_cover(g) && list_row(&l, T(S_COVER_REMOVE), NULL, NULL)) {
-        lib_remove_cover(g);
-        C.nfiles = lib_cover_files(g, C.files, MINE);
-        dash_toast(T(S_COVER_REMOVED));
+    if (lib_has_cover(g)) {
+        const bool out = list_row(&l, T(S_COVER_REMOVE), NULL, NULL);
+        row_help(&l, S_H_COVER_REMOVE);
+        if (out) {
+            lib_remove_cover(g);
+            C.nfiles = lib_cover_files(g, C.files, MINE);
+            dash_toast(T(S_COVER_REMOVED));
+        }
     }
     list_end(&l);
     dash_help_draw();

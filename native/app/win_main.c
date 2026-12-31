@@ -2403,11 +2403,17 @@ static void cfg_calib(const Config *global, const Config *game, HleCalib *c)
 /* The settings the in-game menu changes with the game going on (#567), as
  * the files said when the run started or they last applied: each applies as
  * it changes (the full screen shortcut's window stays as it is otherwise). */
+typedef struct {
+    char sound[NC_SOUND_KINDS][NC_SOUND_NAME], screen[SCREEN_NAME];
+    int voice;
+} LiveDevices;
+
 static struct {
     bool seen;
     int aniso, devtime, maxfps, scale;
     bool fs, fs60;
     char shaders[16];
+    LiveDevices dev;
 } g_live;
 static int g_cap_own;   /* the game's own frame limit (fpscap=), over maxfps */
 
@@ -2431,6 +2437,22 @@ static void live_read(const Config *global, const Config *game, int *aniso, int 
     snprintf(shaders, sn, "%s", cfg_eff(global, game, "shaders", "hybrid"));
 }
 
+/* the devices it's heard on and its screen: the game's over the global
+ * ones, an empty one the system's own */
+static void live_devices(const Config *global, const Config *game, LiveDevices *d)
+{
+    static const char *const keys[NC_SOUND_KINDS] = {"audio.device", "voice.mic", "voice.device"};
+    memset(d, 0, sizeof(*d));
+    for (int i = 0; i <= NC_SOUND_KINDS; i++) {
+        const char *key = i < NC_SOUND_KINDS ? keys[i] : "monitor";
+        const char *v = cfg_get(game, key);
+        v = v ? v : cfg_get(global, key);
+        snprintf(i < NC_SOUND_KINDS ? d->sound[i] : d->screen, i < NC_SOUND_KINDS ? NC_SOUND_NAME : SCREEN_NAME, "%s",
+                 v ? v : "");
+    }
+    d->voice = atoi(cfg_eff(global, game, "voice.volume", "100"));
+}
+
 /* the run's start: what its settings' files say */
 static void live_baseline(void)
 {
@@ -2442,6 +2464,7 @@ static void live_baseline(void)
     cfg_load(&game, path);
     live_read(&global, &game, &g_live.aniso, &g_live.devtime, &g_live.maxfps, &g_live.scale, &g_live.fs, &g_live.fs60,
               g_live.shaders, sizeof(g_live.shaders));
+    live_devices(&global, &game, &g_live.dev);
     g_live.seen = true;
 }
 
@@ -2464,6 +2487,16 @@ static void live_apply(const Config *global, const Config *game)
     if (devtime != g_live.devtime) {
         g_live.devtime = devtime;
         nc_io_set_device_time(devtime);
+    }
+    LiveDevices dev;
+    live_devices(global, game, &dev);
+    if (memcmp(&dev, &g_live.dev, sizeof(dev))) {
+        g_live.dev = dev;
+        for (int i = 0; i < NC_SOUND_KINDS; i++) {
+            nc_sound_choose(i, dev.sound[i]);
+        }
+        nc_comm_set_volume(dev.voice);
+        screen_choose(dev.screen);
     }
     if (maxfps != g_live.maxfps) {
         g_live.maxfps = maxfps;
@@ -2547,6 +2580,8 @@ static const Config *cfg_base(void)
     }
     return &base;
 }
+
+static void devices_chosen(void);
 
 /* What applies at once of the settings (the picture's shape and filters,
  * the volume): the game's over the global ones, those over the defaults
@@ -3683,6 +3718,7 @@ static int game_run(SDL_Window *win, bool xbox_dash, const char *disc, bool agai
         touch_reload(&global);
 #endif
     }
+    devices_chosen();   /* the game's own over the dashboard's */
     char hdd[1024];
     hdd_dir(hdd, sizeof(hdd));
     make_hdd(hdd);

@@ -132,6 +132,7 @@ typedef struct List {
     int visible;
     bool focused;
     int head[40], nhead;    /* the rows that are headings (list_heading): not selectable */
+    int cols;               /* the tiles across (tiles_begin) */
     float fs;               /* its rows' text size (0: 26) */
 } List;
 void list_begin(List *l, float x, float y, float w, float h, float row_h);
@@ -143,6 +144,12 @@ void list_heading(List *l, const char *title);
 bool list_row_icon(List *l, UiTex *icon, const char *label, const char *sub, const char *value, int *delta);
 void list_end(List *l);
 bool list_selected(const List *l);   /* the last row is the selected one */
+/* A list as tiles across the screen, as the games' icons view (the saves):
+ * tiles_begin, a tile_row an entry, tiles_end; list_selected as in a list */
+void tiles_begin(List *l, float y, float h);
+bool tile_row(List *l, UiTex *icon, const char *label, const char *info);
+void tiles_end(List *l);
+void row_help(const List *l, enum UiStr text);  /* the last row's help, while it's the selected one */
 /* The next row: LIST_OFF can't change (greyed, its arrows gone), or
  * LIST_OFF_VALUE its value can't be had (greyed); help: its help instead
  * of the option's (why), 0 none. */
